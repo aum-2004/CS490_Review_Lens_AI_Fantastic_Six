@@ -52,6 +52,12 @@ insert into public.ingestion_attempts (id, analysis_target_id, owner_id, source_
    'https://www.google.com/maps/place/Failed', 'source_url', null, 'job-f2', 'failed',
    now() - interval '2 days', now() - interval '2 days', 0, 0, null, null, 'PROVIDER_TIMEOUT');
 
+-- S has Q&A history (S3-006), which Save As must not copy.
+insert into public.review_qa_exchanges (analysis_target_id, question, outcome, answer,
+  cited_review_ids, prompt_version) values
+  ('33000000-0000-4000-8000-000000000011', 'What do people like?', 'answered', 'The bread.',
+   array['33000000-0000-4000-8000-000000000101']::uuid[], 'v1');
+
 -- Privileges: only signed-in users may call it, and it runs with a fixed search_path.
 do $$
 declare
@@ -185,6 +191,11 @@ declare
 begin
   select * into strict copy_attempt from public.ingestion_attempts
     where analysis_target_id = current_setting('test.copy_id')::uuid;
+  assert not exists (select 1 from public.review_qa_exchanges
+    where analysis_target_id = current_setting('test.copy_id')::uuid), 'Q&A history was copied';
+  assert (select count(*) from public.review_qa_exchanges
+    where analysis_target_id = '33000000-0000-4000-8000-000000000011') = 1,
+    'Save As changed the source Q&A history';
   assert copy_attempt.is_save_as_copy and copy_attempt.status = 'succeeded', 'copy attempt state';
   assert copy_attempt.provider_request_id like 'save-as:%', 'copy attempt has a provider job id';
   assert copy_attempt.saved_count = 2 and copy_attempt.skipped_count = 0, 'copy attempt counts';

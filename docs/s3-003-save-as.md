@@ -109,65 +109,52 @@ sessions and fails if Save As does not wait.
 
 ## Tests
 
-| Test                                                             | What it proves                                                                                                                                                                                                                                                                                                                        |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/db/save-analysis-as.test.sql`                             | Privileges; denial for anon, no user, missing and foreign analyses; name rules; exact review and summary copy with new IDs; last success after a failed refresh; never-ingested copy; rename, refresh and delete independence; copy of a copy; copies excluded from the paid-start budget; forged copy markers rejected; the 200 cap. |
-| `tests/db/save-analysis-as-concurrency.test.sh`                  | Two real sessions: Save As waits for an in-flight refresh of the source, then copies reviews and ingestion summary from the same committed state.                                                                                                                                                                                     |
-| `tests/unit/services/analysis-targets/save-analysis-as.test.ts`  | RPC arguments and safe mapping of not-found, limit and every other failure.                                                                                                                                                                                                                                                           |
-| `tests/unit/app/api/analysis-targets/save-as-route.test.ts`      | Auth, content type, ownership before body, name validation, size limit, limit conflict, generic failures without details.                                                                                                                                                                                                             |
-| `tests/unit/lib/api/analysis-save-as.test.ts`                    | Browser client request shape and response validation (rejects a "copy" with the source's ID).                                                                                                                                                                                                                                         |
-| `tests/unit/components/analysis-targets/SaveAnalysisAs.test.tsx` | Suggested name, cancel, validation, single submit, navigation to the copy, error messages, expired session, abort on unmount.                                                                                                                                                                                                         |
-| `tests/e2e/auth/save-as-analysis.spec.ts`                        | In the browser: copy opens with the same reviews and "Ingested" state, both appear in the sidebar, renaming the copy leaves the original, another user is denied, deleting the copy keeps the original.                                                                                                                               |
+| Test                                                             | What it proves                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/db/save-analysis-as.test.sql`                             | Privileges; denial for anon, no user, missing and foreign analyses; name rules; exact review and summary copy with new IDs; last success after a failed refresh; never-ingested copy; rename, refresh and delete independence; copy of a copy; Q&A history not copied and the source history untouched; copies excluded from the paid-start budget; forged copy markers rejected; the 200 cap. |
+| `tests/db/save-analysis-as-concurrency.test.sh`                  | Two real sessions: Save As waits for an in-flight refresh of the source, then copies reviews and ingestion summary from the same committed state.                                                                                                                                                                                                                                              |
+| `tests/unit/services/analysis-targets/save-analysis-as.test.ts`  | RPC arguments and safe mapping of not-found, limit and every other failure.                                                                                                                                                                                                                                                                                                                    |
+| `tests/unit/app/api/analysis-targets/save-as-route.test.ts`      | Auth, content type, ownership before body, name validation, size limit, limit conflict, generic failures without details.                                                                                                                                                                                                                                                                      |
+| `tests/unit/lib/api/analysis-save-as.test.ts`                    | Browser client request shape and response validation (rejects a "copy" with the source's ID).                                                                                                                                                                                                                                                                                                  |
+| `tests/unit/components/analysis-targets/SaveAnalysisAs.test.tsx` | Suggested name, cancel, validation, single submit, navigation to the copy, error messages, expired session, abort on unmount.                                                                                                                                                                                                                                                                  |
+| `tests/e2e/auth/save-as-analysis.spec.ts`                        | In the browser: copy opens with the same reviews and "Ingested" state, both appear in the sidebar, renaming the copy leaves the original, another user is denied, deleting the copy keeps the original.                                                                                                                                                                                        |
 
 ## Deployment
 
-Merge order: **this PR first**, then #137 with its follow-up migration (see Coordination).
+Merge order: **#141 (PostgreSQL 17 fix) → this PR → #137** with its follow-up migration (see
+Coordination).
 
-Migrations the shared project does not record yet (remote checked 2026-11-28; the last recorded
-version is `20261127212801`):
+### Remote state (2026-11-28, after the first push)
 
-| Version                | Name                                        | From           |
-| ---------------------- | ------------------------------------------- | -------------- |
-| `20261125000000`       | `increase_review_question_quota`            | #131           |
-| `20261126000000`       | `delete_owned_analysis`                     | #134 S3-005    |
-| `20261126010000`       | `reconcile_detached_ingestion_audits`       | #134 S3-005    |
-| `20261126120000`       | `prevent_duplicate_reviews`                 | #135 S3-011    |
-| `20261127120000`       | `reingest_existing_analysis`                | #137 S3-009    |
-| `20261128060000`       | `restrict_detached_audit_ticket_references` | #134 S3-005    |
-| `20261128120000`       | `persist_review_qa_history`                 | #138 S3-006    |
-| `20261128180000`       | `save_analysis_as`                          | this PR        |
-| after `20261128180000` | #137's Save As quota skip                   | #137 follow-up |
+A push from `main` on 2026-11-28 applied `20261125000000` (#131), `20261126000000` and
+`20261126010000` (#134), then stopped: `20261126120000_prevent_duplicate_reviews.sql` (#135) failed
+on the shared project's PostgreSQL 17 (`merge_action` is a keyword there) and rolled back. #141
+fixes it and moves CI to PostgreSQL 17. Still pending:
 
-Reviewed dry run on 2026-11-28, from `main` plus the migrations of #137, #138 and this PR (Supabase
-CLI 3.x needs `--remote`):
+| Version                | Name                                          | From                |
+| ---------------------- | --------------------------------------------- | ------------------- |
+| `20261126120000`       | `prevent_duplicate_reviews`                   | #135, fixed by #141 |
+| `20261127120000`       | `reingest_existing_analysis`                  | #137 S3-009         |
+| `20261128060000`       | `restrict_detached_audit_ticket_references`   | #134 S3-005         |
+| `20261128120000`       | `persist_review_qa_history`                   | #138 S3-006         |
+| `20261128180000`       | `save_analysis_as`                            | this PR             |
+| after `20261128180000` | Save As skip in `reserve_reingestion_attempt` | #137 follow-up      |
 
-```text
-$ supabase db push --remote --dry-run --include-all
-Would push these migrations:
- • 20261125000000_increase_review_question_quota.sql
- • 20261126000000_delete_owned_analysis.sql
- • 20261126010000_reconcile_detached_ingestion_audits.sql
- • 20261126120000_prevent_duplicate_reviews.sql
- • 20261127120000_reingest_existing_analysis.sql
- • 20261128060000_restrict_detached_audit_ticket_references.sql
- • 20261128120000_persist_review_qa_history.sql
- • 20261128180000_save_analysis_as.sql
-```
+All of these, including this PR's migration, were run on PostgreSQL 17.12 locally with the #141 fix
+(`tests/db/run.sh`, all database tests pass).
 
-Steps, using the coordinated procedure from S3-006's deployment note (Q&A off while the quota
-migration changes, then back on):
+### Steps
 
 1. Apply the migrations **before** deploying an app build that shows Save As to users.
-2. `supabase migration list --remote`: the remote still ends at `20261127212801` and the local-only
-   rows are exactly the merged rows above. Stop and review anything else.
-3. `supabase db push --remote --dry-run --include-all`: it lists those versions in order. Post the
-   output in the team channel.
+2. From updated `main`: `supabase migration list --remote`. The local-only rows must be exactly the
+   merged rows of the table above. Stop and review anything else.
+3. `supabase db push --remote --dry-run --include-all`, and post the output in the team channel.
 4. `supabase db push --remote --include-all`, then `supabase migration list --remote` again.
 5. Smoke check: Save As on an owned analysis opens a copy shown as "Ingested" with the same review
    count, and the original is unchanged.
 
-Rows already applied by then simply won't be listed. Never run `supabase migration repair` for a
-version that has not actually run.
+Never run `supabase migration repair` for a version that has not actually run. The dry run does
+not execute SQL, so test new migrations on PostgreSQL 17 before pushing.
 
 **If the UI ships before `20261128180000` is applied:** the "Save as new analysis" button is shown,
 but every attempt fails with the generic "We couldn't save a copy of this analysis" message
