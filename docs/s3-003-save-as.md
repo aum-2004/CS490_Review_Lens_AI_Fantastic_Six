@@ -98,17 +98,12 @@ sessions and fails if Save As does not wait.
 
 ## Coordination
 
-- **S3-009 re-ingest (#137, Deep):** refresh requires a succeeded attempt, and the copy has one, so
-  refreshing a copy works without changes. Both paid-start counts must skip `is_save_as_copy` rows,
-  so Save As never reduces the owner's refresh budget. This PR already updates
-  `reserve_ingestion_attempt`. `reserve_reingestion_attempt` is created by #137's migration
-  (`20261127120000`), which sorts **before** this one, so the agreed sequencing is:
-  1. #137 merges first.
-  2. This PR is rebased on it, and `20261128180000` also replaces `reserve_reingestion_attempt` with
-     the same body plus `and not is_save_as_copy` in its count, with a regression test that a copy
-     made inside the 24-hour window leaves all five refresh starts available.
-  3. This PR must not merge before #137: #137's older migration would otherwise recreate the
-     function without the exclusion when applied with `--include-all`.
+- **S3-009 re-ingest (#137, Deep):** refreshing a copy works without changes, because the copy has a
+  succeeded attempt. Both paid-start counts must skip `is_save_as_copy` rows, so Save As never
+  reduces the owner's refresh budget. This PR updates `reserve_ingestion_attempt`. Agreed with Deep:
+  **this PR merges first**, then #137 adds the same skip to `reserve_reingestion_attempt` in a new
+  migration numbered **after** `20261128180000` (so it can reference `is_save_as_copy` and is never
+  overwritten by an older migration), with its own regression test.
 - **S3-006 Q&A history (#138):** not copied, as recorded in `docs/s3-006-persist-qa-history.md`.
 - **S3-018 Markdown export:** a copy exports like any other analysis.
 
@@ -126,33 +121,55 @@ sessions and fails if Save As does not wait.
 
 ## Deployment
 
-Merge order: **#137 (S3-009) before this PR**, for the reason above.
+Merge order: **this PR first**, then #137 with its follow-up migration (see Coordination).
 
-Migrations the shared project will not have yet when this PR merges (last recorded remotely on
-2026-11-28: `20261127212801`; see `docs/s3-006-persist-qa-history.md` for how this was checked):
+Migrations the shared project does not record yet (remote checked 2026-11-28; the last recorded
+version is `20261127212801`):
 
-| Version          | Name                                        | From        |
-| ---------------- | ------------------------------------------- | ----------- |
-| `20261125000000` | `increase_review_question_quota`            | #131        |
-| `20261126000000` | `delete_owned_analysis`                     | #134 S3-005 |
-| `20261126010000` | `reconcile_detached_ingestion_audits`       | #134 S3-005 |
-| `20261126120000` | `prevent_duplicate_reviews`                 | #135 S3-011 |
-| `20261127120000` | `reingest_existing_analysis`                | #137 S3-009 |
-| `20261128060000` | `restrict_detached_audit_ticket_references` | #134 S3-005 |
-| `20261128120000` | `persist_review_qa_history`                 | #138 S3-006 |
-| `20261128180000` | `save_analysis_as`                          | this PR     |
+| Version                | Name                                        | From           |
+| ---------------------- | ------------------------------------------- | -------------- |
+| `20261125000000`       | `increase_review_question_quota`            | #131           |
+| `20261126000000`       | `delete_owned_analysis`                     | #134 S3-005    |
+| `20261126010000`       | `reconcile_detached_ingestion_audits`       | #134 S3-005    |
+| `20261126120000`       | `prevent_duplicate_reviews`                 | #135 S3-011    |
+| `20261127120000`       | `reingest_existing_analysis`                | #137 S3-009    |
+| `20261128060000`       | `restrict_detached_audit_ticket_references` | #134 S3-005    |
+| `20261128120000`       | `persist_review_qa_history`                 | #138 S3-006    |
+| `20261128180000`       | `save_analysis_as`                          | this PR        |
+| after `20261128180000` | #137's Save As quota skip                   | #137 follow-up |
 
-Use the coordinated procedure from S3-006's deployment note (Q&A off while the quota migration
-changes, then back on):
+Reviewed dry run on 2026-11-28, from `main` plus the migrations of #137, #138 and this PR (Supabase
+CLI 3.x needs `--remote`):
 
-1. `supabase migration list --remote`: confirm the remote still ends at `20261127212801` and the
-   local-only rows are exactly the merged rows of this table. Stop and review anything else.
-2. `supabase db push --remote --dry-run --include-all`: confirm it lists those versions in version
-   order, and post the output in the team channel.
-3. `supabase db push --remote --include-all`, then `supabase migration list --remote` again.
-4. Smoke check Save As on an owned analysis: the copy opens "Ingested" with the same review count,
-   and `select count(*) from ingestion_attempts where is_save_as_copy` grows by one.
+```text
+$ supabase db push --remote --dry-run --include-all
+Would push these migrations:
+ • 20261125000000_increase_review_question_quota.sql
+ • 20261126000000_delete_owned_analysis.sql
+ • 20261126010000_reconcile_detached_ingestion_audits.sql
+ • 20261126120000_prevent_duplicate_reviews.sql
+ • 20261127120000_reingest_existing_analysis.sql
+ • 20261128060000_restrict_detached_audit_ticket_references.sql
+ • 20261128120000_persist_review_qa_history.sql
+ • 20261128180000_save_analysis_as.sql
+```
 
-If some of these were already applied by the time this merges, only the remaining ones will be
-listed; never run `supabase migration repair` for a version that has not actually been run. Until
-`20261128180000` is applied, Save As returns `500 SAVE_AS_FAILED` and nothing else changes.
+Steps, using the coordinated procedure from S3-006's deployment note (Q&A off while the quota
+migration changes, then back on):
+
+1. Apply the migrations **before** deploying an app build that shows Save As to users.
+2. `supabase migration list --remote`: the remote still ends at `20261127212801` and the local-only
+   rows are exactly the merged rows above. Stop and review anything else.
+3. `supabase db push --remote --dry-run --include-all`: it lists those versions in order. Post the
+   output in the team channel.
+4. `supabase db push --remote --include-all`, then `supabase migration list --remote` again.
+5. Smoke check: Save As on an owned analysis opens a copy shown as "Ingested" with the same review
+   count, and the original is unchanged.
+
+Rows already applied by then simply won't be listed. Never run `supabase migration repair` for a
+version that has not actually run.
+
+**If the UI ships before `20261128180000` is applied:** the "Save as new analysis" button is shown,
+but every attempt fails with the generic "We couldn't save a copy of this analysis" message
+(`500 SAVE_AS_FAILED`; the RPC does not exist yet). Nothing is written and no other feature is
+affected.
