@@ -4,6 +4,7 @@ import {
   NewAnalysisTargetLoading,
   ProtectedNewAnalysisTargetPage,
 } from "@/app/analysis-targets/new/page-content";
+import NewAnalysisTargetPage from "@/app/analysis-targets/new/page";
 import { requirePageUser } from "@/services/auth/access-control";
 import { AppShell } from "@/components/shared/AppShell";
 
@@ -26,6 +27,14 @@ describe("NewAnalysisTargetPage", () => {
     jest
       .mocked(requirePageUser)
       .mockResolvedValue({ id: "verified-user-a", email: "a@example.com" });
+  });
+
+  it("wires the Next.js page entry point to the protected page and loading fallback", () => {
+    const page = NewAnalysisTargetPage();
+
+    expect(page.type).toBe(Symbol.for("react.suspense"));
+    expect(page.props.children.type).toBe(ProtectedNewAnalysisTargetPage);
+    expect(page.props.fallback.type).toBe(NewAnalysisTargetLoading);
   });
 
   it("requires a verified page user with the safe return destination", async () => {
