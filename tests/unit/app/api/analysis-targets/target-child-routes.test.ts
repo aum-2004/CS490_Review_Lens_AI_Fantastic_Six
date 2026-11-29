@@ -7,6 +7,7 @@ import { NextRequest } from "next/server";
 
 import * as ingestionRoute from "@/app/api/analysis-targets/[targetId]/ingestion/route";
 import * as ingestionRefreshRoute from "@/app/api/analysis-targets/[targetId]/ingestion/refresh/route";
+import * as reviewsExportRoute from "@/app/api/analysis-targets/[targetId]/reviews/export/route";
 import {
   MAX_REQUEST_BODY_BYTES,
   MAX_REVIEW_DATE_CHARS,
@@ -87,14 +88,16 @@ function reviewRow(id: string, targetId: string, text: string): Row {
  * Minimal in-memory stand-in for the supabase-js query builder and review insertion RPC. It
  * applies eq filters, so the repository's owner_id filter behaves as it does against Supabase.
  */
-function useDatabase() {
+function useDatabase(options: { reviewCount?: number; failReviewPageAt?: number } = {}) {
   const tables: Record<string, Row[]> = {
     analysis_targets: [
       targetRow(TARGET_A, USER_A.id, PLACE_ID_A),
       targetRow(TARGET_A_NO_SOURCE, USER_A.id, null),
       targetRow(TARGET_B, USER_B.id, null),
     ],
-    reviews: [reviewRow("r-a1", TARGET_A, "User A's existing review")],
+    reviews: Array.from({ length: options.reviewCount ?? 1 }, (_, index) =>
+      reviewRow(`r-a${index + 1}`, TARGET_A, `User A's existing review ${index + 1}`),
+    ),
     ingestion_attempts: [],
   };
   let nextId = 1;
@@ -105,6 +108,14 @@ function useDatabase() {
     let window: [number, number] | undefined;
 
     const run = () => {
+      const rangeStart = window?.[0];
+      if (
+        table === "reviews" &&
+        rangeStart !== undefined &&
+        rangeStart === options.failReviewPageAt
+      ) {
+        return { data: null, error: { message: "synthetic page failure" } };
+      }
       if (pendingInsert) {
         const created = pendingInsert.map((row) => ({
           id: `r-new-${nextId++}`,
@@ -137,7 +148,10 @@ function useDatabase() {
         window = [start, end];
         return query;
       },
-      maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
+      maybeSingle: async () => {
+        const result = run();
+        return { data: result.data?.[0] ?? null, error: result.error };
+      },
       then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
         Promise.resolve(run()).then(resolve, reject),
     };
@@ -246,6 +260,11 @@ const getReviews = (targetId: string, query = "") =>
     request(`/api/analysis-targets/${targetId}/reviews${query}`, "GET"),
     ctx(targetId) as never,
   );
+const exportReviews = (targetId: string) =>
+  reviewsExportRoute.GET(
+    request(`/api/analysis-targets/${targetId}/reviews/export`, "GET"),
+    ctx(targetId) as never,
+  );
 const postReviews = (targetId: string, body: unknown) =>
   reviewsRoute.POST(
     request(`/api/analysis-targets/${targetId}/reviews`, "POST", body),
@@ -349,6 +368,83 @@ describe("GET /api/analysis-targets/[targetId]/reviews", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "AUTH_REQUIRED" } });
+    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
+  it("exports the selected user's complete saved dataset with private download headers", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    Object.assign(tables.reviews[0], {
+      review_date: "2026-11-02T03:04:05Z",
+      reviewer_name: "Alex Reviewer",
+      source_review_id: "source-review-1",
+      review_url: "https://reviews.example/source-review-1",
+    });
+    const savedReviewsBefore = structuredClone(tables.reviews);
+    const ingestionHistoryBefore = structuredClone(tables.ingestion_attempts);
+
+    const response = await exportReviews(TARGET_A);
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="analysis-target-${TARGET_A}-reviews.csv"`,
+    );
+    expect(csv).toContain(
+      '"4","User A\'s existing review 1","2026-11-02T03:04:05Z","Alex Reviewer","source-review-1","https://reviews.example/source-review-1"',
+    );
+    expect(csv).not.toContain("source_metadata");
+    expect(tables.reviews).toEqual(savedReviewsBefore);
+    expect(tables.ingestion_attempts).toEqual(ingestionHistoryBefore);
+  });
+
+  it("denies another user's target before querying saved reviews", async () => {
+    signInAs(USER_B);
+    const { tablesTouched } = useDatabase();
+
+    await expectNotFound(await exportReviews(TARGET_A));
+    expect(tablesTouched()).not.toContain("reviews");
+  });
+
+  it("exports more than one thousand persisted reviews without truncating the last page", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 1001 });
+
+    const response = await exportReviews(TARGET_A);
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(csv.split("\r\n")).toHaveLength(1003);
+    expect(csv).toContain('"4","User A\'s existing review 1001","","","",""');
+  });
+
+  it("returns an error response instead of a partial file when a database page fails", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 1001, failReviewPageAt: 1000 });
+
+    const response = await exportReviews(TARGET_A);
+    const body = await response.text();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    expect(body).toContain('"code":"REVIEWS_EXPORT_FAILED"');
+    expect(body).not.toContain("User A's existing review 1");
+  });
+
+  it("rejects an unauthenticated export before creating a database client", async () => {
+    signInAs(null);
+    useDatabase();
+
+    const response = await exportReviews(TARGET_A);
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "AUTH_REQUIRED" },
+    });
     expect(createSupabaseServerClient).not.toHaveBeenCalled();
   });
 });
