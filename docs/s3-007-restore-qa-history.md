@@ -128,6 +128,20 @@ this integration slot; they were not repeated. The new callback and its race pro
 reviewed against active-target and account boundaries. No unresolved findings remain in this
 follow-up. The connected database prerequisite described above remains unapplied.
 
+## CI formatting follow-up
+
+GitHub Actions run `46220940100` for commit `46e28a9` failed at Check formatting; all later checks
+in that job were skipped. Its separate Database tests job passed. Local reproduction identified
+`supabase/.temp/linked-project.json`. Nine generated Supabase CLI files that were originally
+untracked had been included in the author's commit.
+
+The fix adds `/supabase/.temp/` to `.gitignore` and removes those generated files from Git's index
+with `git rm --cached`. All local copies are preserved; no migration, policy, schema, linkage file
+contents, or shared database is changed. Ignoring generated linkage metadata also prevents it from
+creating conflicts with other branches. Standard `npm run format:check` passes without a custom
+exclusion. The author must commit/push this follow-up for a new CI run; teammate approval is still
+required separately. No push was performed by Codex.
+
 ## Artifacts
 
 - AI conversation and execution record: `ai-transcripts/2026-11-28_melissa_S3-007_codex.md`.

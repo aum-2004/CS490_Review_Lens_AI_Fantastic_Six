@@ -49,3 +49,6 @@ next-env.d.ts
 # Local pull-request review checkouts and archives; never application source.
 /review-pr*/
 /.pr*-review.zip
+
+# Local Supabase CLI linkage and generated metadata.
+/supabase/.temp/

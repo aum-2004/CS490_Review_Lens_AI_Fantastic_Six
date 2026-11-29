@@ -262,3 +262,27 @@ Codex:
 The updated PR description was saved in `docs/pr-s3-007.md` for melissa to use when pushing.
 Database migration authorization remains pending; no migration was applied. No messages were
 sent to the teammate and no push was performed.
+
+## CI formatting follow-up
+
+User shared a GitHub PR screenshot showing a failing Lint/typecheck/test/build job, passing
+Database tests, and required teammate approval. The author had committed and pushed `46e28a9`.
+
+Codex:
+
+> I’ll inspect the failed CI job, fix the cause on `s3-007`, and rerun the relevant checks. I won’t push or change Supabase files.
+
+GitHub CLI was unavailable. An approved read-only GitHub API query identified run `46220940100`:
+Check formatting failed, later steps were skipped, and Database tests passed. Standard local
+formatting reproduced the warning for generated `supabase/.temp/linked-project.json`. The author's
+commit had included nine previously untracked CLI metadata files. Their values were not printed.
+
+Codex:
+
+> CI failed at **Check formatting**, before lint or tests ran. I reproduced the failure: generated files from `supabase/.temp/` were included in the commit, and `linked-project.json` fails Prettier. I’ll remove those generated files from Git tracking, preserve the local copies, and add an ignore rule to prevent recurrence.
+
+The fix adds `/supabase/.temp/` to `.gitignore` and removes only those generated files from the Git
+index. The first index operation was denied by the sandbox; its approved rerun succeeded. All
+local copies remain unchanged. No Supabase migrations, schema, configuration, or database state
+were modified. Standard formatting passes without a custom exclusion. The fix remains local for
+melissa to commit/push; required teammate review remains separate from CI. No push was performed.
