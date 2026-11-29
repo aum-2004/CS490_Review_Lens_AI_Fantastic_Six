@@ -58,6 +58,9 @@ it.each(["What stands out?", "What do customers praise?", "What could be improve
 it("submits a trimmed question with the active target and displays the answer", async () => {
   render(<ReviewQuestions {...props} />);
   expect(screen.getByText(/Active target:/)).toHaveTextContent("Bakery · Google Maps");
+  expect(screen.getByText(/Active target:/)).toHaveTextContent(
+    "Each account can make 30 attempts within 24 hours. Failed answer-service attempts also count.",
+  );
   expect(screen.getByLabelText(/Question/)).toHaveAccessibleDescription(/Active target: Bakery/);
   submit();
   expect(await screen.findByText(answer.answer)).toBeInTheDocument();
@@ -392,4 +395,35 @@ it("ignores a late success after hide/show without a replacement submission", as
   expect(screen.queryByText(/Question from the old visit/)).not.toBeInTheDocument();
   expect(screen.getByLabelText(/Question/)).toHaveValue("");
   expect(ask).toHaveBeenCalledTimes(1);
+});
+
+describe("S3-006 history notice", () => {
+  const notice = /wasn't saved to the analysis's Q&A history/;
+
+  it("tells the user when an answer was not saved to history", async () => {
+    ask.mockResolvedValue({ ...answer, historySaved: false });
+    render(<ReviewQuestions {...props} />);
+    submit();
+    expect(await screen.findByText("Reviewers like the bread.")).toBeInTheDocument();
+    expect(screen.getByText(notice)).toBeInTheDocument();
+  });
+
+  it("says when the answer was not saved because the history is full", async () => {
+    ask.mockResolvedValue({ ...answer, historySaved: false, historyFull: true });
+    render(<ReviewQuestions {...props} />);
+    submit();
+    expect(
+      await screen.findByText(
+        "This analysis's Q&A history is full, so this response wasn't saved.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+
+  it("shows no notice when the answer was saved", async () => {
+    render(<ReviewQuestions {...props} />);
+    submit();
+    expect(await screen.findByText("Reviewers like the bread.")).toBeInTheDocument();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
 });

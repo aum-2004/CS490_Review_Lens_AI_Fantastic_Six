@@ -9,11 +9,14 @@ import {
   WorkspaceIngestionStatus,
 } from "@/components/ingestion/WorkspaceIngestionState";
 import { WorkspaceIngestion } from "@/components/ingestion/WorkspaceIngestion";
-import { ReviewList } from "@/components/reviews/ReviewList";
+import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
 import { ReviewSummaryCard } from "@/components/reviews/ReviewSummaryCard";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
 import { RetryTargetsButton } from "./RetryTargetsButton";
 import { TargetSwitcher } from "./TargetSwitcher";
+import { DeleteAnalysis } from "./DeleteAnalysis";
+import { RenameAnalysis } from "./RenameAnalysis";
+import { SaveAnalysisAs } from "./SaveAnalysisAs";
 import {
   listAnalysisTargets,
   type AnalysisTargetListItem,
@@ -144,11 +147,26 @@ export async function ProtectedTargetWorkspace({
       </p>
       <PageHeader
         title={target?.name ?? "Target workspace"}
+        action={
+          target ? (
+            <DeleteAnalysis key={target.id} targetId={target.id} targetName={target.name} />
+          ) : undefined
+        }
         breadcrumbs={[
           { label: "My Targets", href: "/analysis-targets" },
           { label: target?.name ?? "Target workspace" },
         ]}
       />
+      {target && (
+        <div className="flex flex-wrap items-start gap-x-3">
+          <RenameAnalysis key={`${user.id}:${target.id}`} targetId={target.id} name={target.name} />
+          <SaveAnalysisAs
+            key={`${user.id}:${target.id}:save-as`}
+            targetId={target.id}
+            name={target.name}
+          />
+        </div>
+      )}
       {!target ? (
         <ErrorState
           message={
@@ -239,7 +257,16 @@ export async function ProtectedTargetWorkspace({
                 <RetryTargetsButton />
               </Card>
             ) : (
-              <ReviewList reviews={reviews} />
+              <ReviewBrowser
+                key={`${user.id}:${target.id}`}
+                reviews={reviews.map(({ id, text, rating, reviewerName, reviewDate }) => ({
+                  id,
+                  text,
+                  rating,
+                  reviewerName,
+                  reviewDate,
+                }))}
+              />
             )}
           </div>
         </div>

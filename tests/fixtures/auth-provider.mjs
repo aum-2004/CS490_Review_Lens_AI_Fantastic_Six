@@ -23,6 +23,12 @@ const users = [
   { ...user, id: "00000000-0000-4000-8000-000000000014", email: "mobile-fixture@example.com" },
   { ...user, id: "00000000-0000-4000-8000-000000000015", email: "supporting-fixture@example.com" },
 ];
+// Dedicated deletion owner: other browser scenarios retain their seeded datasets/counts.
+users.push({
+  ...user,
+  id: "00000000-0000-4000-8000-000000000016",
+  email: "deletion-fixture@example.com",
+});
 const supportingTargetId = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
 const targetRows = [
   {
@@ -66,6 +72,27 @@ const targetRows = [
     created_at: "2026-11-03T12:00:00Z",
   },
 ];
+targetRows.push({
+  id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1",
+  owner_id: "00000000-0000-4000-8000-000000000016",
+  name: "Deletion fixture",
+  platform: "google_maps",
+  source_url: "https://www.google.com/maps/place/DeletionFixture",
+  created_at: "2026-11-01T12:00:00Z",
+});
+// Dedicated Save As owner (S3-003): copies never change other accounts' target counts.
+const saveAsOwnerId = "00000000-0000-4000-8000-000000000017";
+users.push({ ...user, id: saveAsOwnerId, email: "save-as-fixture@example.com" });
+targetRows.push({
+  id: "f5000000-0000-4000-8000-000000000001",
+  owner_id: saveAsOwnerId,
+  name: "Save As bakery",
+  platform: "google_maps",
+  source_url: "https://www.google.com/maps/place/SaveAsBakery",
+  created_at: "2026-11-04T12:00:00Z",
+});
+let saveAsSequence = 1;
+const originalTargetNames = new Map(targetRows.map((row) => [row.id, row.name]));
 // Dedicated owner/dataset so S3-014 never changes the existing accounts' review counts.
 const supportingReviewRows = Array.from({ length: 7 }, (_, index) => ({
   id: `d1000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -85,7 +112,12 @@ let createdTargetSequence = 0;
 let failNextLogout = false;
 let failStatusReads = false;
 const ingestionRows = targetRows
-  .filter((row) => row.name !== "A coffee shop")
+  .filter(
+    (row) =>
+      row.name !== "A coffee shop" &&
+      row.name !== "Deletion fixture" &&
+      row.owner_id !== saveAsOwnerId,
+  )
   .map((target) => ({
     id: "ingestion-" + target.id,
     analysis_target_id: target.id,
@@ -118,6 +150,24 @@ const ingestionRows = targetRows
         ? { placeId: "ChIJSynthetic", businessName: target.name }
         : null,
   }));
+ingestionRows.push({
+  id: "ingestion-f5000000-0000-4000-8000-000000000001",
+  analysis_target_id: "f5000000-0000-4000-8000-000000000001",
+  owner_id: saveAsOwnerId,
+  source_url: "https://www.google.com/maps/place/SaveAsBakery",
+  submitted_query: "https://www.google.com/maps/place/SaveAsBakery",
+  query_kind: "source_url",
+  expected_place_id: null,
+  provider_request_id: "synthetic-job-save-as",
+  status: "succeeded",
+  started_at: "2026-11-06T12:00:00Z",
+  finished_at: "2026-11-06T12:01:00Z",
+  saved_count: 1,
+  skipped_count: 0,
+  error_code: null,
+  identity_basis: "provider_resolved",
+  verified_identity: { placeId: "ChIJSaveAs", businessName: "Save As Bakery Co" },
+});
 
 function session(lifetime = 3600, sessionUser = user) {
   const now = Math.floor(Date.now() / 1000);
@@ -267,6 +317,49 @@ createServer(async (request, response) => {
     );
     return send(200, filter?.startsWith("eq.") ? (rows[0] ?? null) : rows);
   }
+  if (url.pathname === "/rest/v1/rpc/save_analysis_as" && request.method === "POST") {
+    const identity = tokens.get(token);
+    if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) return send(401, {});
+    // Models the RPC: its own ownership check, a new id, copied reviews and ingestion summary.
+    const source = targetRows.find(
+      (row) => row.id === body.p_source_target_id && row.owner_id === identity.user.id,
+    );
+    if (!source) return send(404, { code: "P0002", message: "Target unavailable" });
+    if (Object.keys(body).sort().join(",") !== "p_name,p_source_target_id") return send(400, {});
+    const copy = {
+      ...source,
+      id: `f5000000-0000-4000-8000-${String(++saveAsSequence).padStart(12, "0")}`,
+      name: body.p_name,
+      created_at: new Date(Date.UTC(2026, 10, 8, 12, 0, saveAsSequence)).toISOString(),
+    };
+    targetRows.push(copy);
+    originalTargetNames.set(copy.id, originalTargetNames.get(source.id));
+    const attempt = ingestionRows.find(
+      (row) => row.analysis_target_id === source.id && row.status === "succeeded",
+    );
+    if (attempt)
+      ingestionRows.push({
+        ...attempt,
+        id: "ingestion-" + copy.id,
+        analysis_target_id: copy.id,
+        provider_request_id: "save-as:" + copy.id,
+      });
+    return send(200, copy.id);
+  }
+  if (url.pathname === "/rest/v1/rpc/delete_owned_analysis" && request.method === "POST") {
+    const identity = tokens.get(token);
+    if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) return send(401, {});
+    // Models the RPC's own ownership check, independent of the preceding target GET.
+    const index = targetRows.findIndex(
+      (row) => row.id === body.p_target_id && row.owner_id === identity.user.id,
+    );
+    if (index === -1) return send(200, false);
+    targetRows.splice(index, 1);
+    for (const attempt of ingestionRows) {
+      if (attempt.analysis_target_id === body.p_target_id) attempt.analysis_target_id = null;
+    }
+    return send(200, true);
+  }
   if (url.pathname === "/rest/v1/analysis_targets" && request.method === "POST") {
     const identity = tokens.get(token);
     if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) {
@@ -299,6 +392,26 @@ createServer(async (request, response) => {
     };
     targetRows.push(row);
     return send(201, row);
+  }
+  if (url.pathname === "/rest/v1/analysis_targets" && request.method === "PATCH") {
+    const identity = tokens.get(token);
+    if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) {
+      return send(401, { message: "Fixture database requires identity" });
+    }
+    if (
+      url.searchParams.get("owner_id") !== "eq." + identity.user.id ||
+      !body ||
+      Object.keys(body).join(",") !== "name" ||
+      typeof body.name !== "string"
+    ) {
+      return send(400, { message: "Fixture requires owner-scoped name-only update" });
+    }
+    const row = targetRows.find(
+      (row) => row.owner_id === identity.user.id && "eq." + row.id === url.searchParams.get("id"),
+    );
+    if (!row) return send(200, null);
+    row.name = body.name;
+    return send(200, row);
   }
   if (url.pathname === "/rest/v1/analysis_targets" && request.method === "GET") {
     const identity = tokens.get(token);
@@ -357,7 +470,7 @@ createServer(async (request, response) => {
       {
         id: "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
         analysis_target_id: target.id,
-        review_text: "Saved review for " + target.name,
+        review_text: "Saved review for " + originalTargetNames.get(target.id),
         rating: 4,
         reviewer_name: "Fixture reviewer",
         review_date: "2026-11-01T12:00:00Z",

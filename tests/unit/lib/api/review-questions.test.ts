@@ -110,7 +110,7 @@ it.each([
   ["REQUEST_TOO_LARGE", "Try a shorter question"],
   ["QA_REQUEST_TOO_LARGE", "Try a shorter question"],
   ["QA_DISABLED", "temporarily unavailable"],
-  ["QA_DAILY_LIMIT", "limit of five questions in 24 hours"],
+  ["QA_DAILY_LIMIT", "limit of 30 questions in 24 hours"],
   ["QA_QUOTA_UNAVAILABLE", "Question limits are temporarily unavailable"],
   ["MODEL_TIMEOUT", "took too long"],
   ["MODEL_RATE_LIMITED", "Too many questions"],
@@ -140,5 +140,42 @@ it("rejects arbitrary field error text from the server", async () => {
   });
   await expect(askReviewQuestion("target-a", "Question", signal())).rejects.toMatchObject({
     fieldErrors: undefined,
+  });
+});
+
+describe("S3-006 history status", () => {
+  it("reports an answer the server could not save to history", async () => {
+    respond(200, {
+      success: true,
+      data: { ...data, history: { saved: false, reason: "QA_HISTORY_UNAVAILABLE" } },
+    });
+    await expect(askReviewQuestion("target-a", "Question", signal())).resolves.toEqual({
+      ...data,
+      historySaved: false,
+    });
+  });
+
+  it("reports a full history separately", async () => {
+    respond(200, {
+      success: true,
+      data: { ...data, history: { saved: false, reason: "QA_HISTORY_FULL" } },
+    });
+    await expect(askReviewQuestion("target-a", "Question", signal())).resolves.toEqual({
+      ...data,
+      historySaved: false,
+      historyFull: true,
+    });
+  });
+
+  it.each([
+    { saved: true, id: "e0000000-0000-4000-8000-000000000001", createdAt: "2026-11-26T00:00Z" },
+    undefined,
+    null,
+    "not saved",
+  ])("does not flag a saved or unspecified history (%p)", async (history) => {
+    respond(200, { success: true, data: { ...data, history } });
+    const result = await askReviewQuestion("target-a", "Question", signal());
+    expect(result).not.toHaveProperty("historySaved");
+    expect(result).not.toHaveProperty("history");
   });
 });

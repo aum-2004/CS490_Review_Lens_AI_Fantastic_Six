@@ -14,18 +14,21 @@ Route Handlers stay thin (see `docs/engineering-standards.md`, sections 3 and 7)
 
 Current endpoints:
 
-| Method | Path                                                 | Purpose                                                                                                   | Added by   |
-| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------- |
-| GET    | `/api/health`                                        | Confirms the server is running. No auth, no database.                                                     | S1-005     |
-| GET    | `/api/auth/session`                                  | Returns verified identity; rejects missing/invalid sessions.                                              | S1-009/010 |
-| POST   | `/api/analysis-targets`                              | Creates a target owned by the verified session user.                                                      | S1-011     |
-| GET    | `/api/analysis-targets`                              | Lists up to 200 owned targets with authoritative ingestion status.                                        | S1-017/023 |
-| GET    | `/api/analysis-targets/[targetId]/reviews`           | Lists the reviews of a target the user owns.                                                              | S1-013     |
-| POST   | `/api/analysis-targets/[targetId]/reviews`           | Saves 1–100 reviews under a target the user owns.                                                         | S1-013     |
-| POST   | `/api/analysis-targets/[targetId]/ingestion`         | Starts asynchronous ingestion for an owned target using its stored Place ID or validated Google Maps URL. | S1-019     |
-| GET    | `/api/analysis-targets/[targetId]/ingestion`         | Reads the owned target's durable ingestion status without provider calls.                                 | S1-023     |
-| POST   | `/api/analysis-targets/[targetId]/ingestion/refresh` | Reconciles the stored owner/target/job binding and atomically saves verified results.                     | S1-023     |
-| POST   | `/api/ingestion/provider-callback/[attemptId]`       | Recovers a binding after verifying provider-body and per-attempt signatures; no review persistence.       | S1-023     |
+| Method | Path                                                 | Purpose                                                                                                   | Added by       |
+| ------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------- |
+| GET    | `/api/health`                                        | Confirms the server is running. No auth, no database.                                                     | S1-005         |
+| GET    | `/api/auth/session`                                  | Returns verified identity; rejects missing/invalid sessions.                                              | S1-009/010     |
+| POST   | `/api/analysis-targets`                              | Creates a target owned by the verified session user.                                                      | S1-011         |
+| GET    | `/api/analysis-targets`                              | Lists up to 200 owned targets with authoritative ingestion status.                                        | S1-017/023     |
+| GET    | `/api/analysis-targets/[targetId]/reviews`           | Lists the reviews of a target the user owns.                                                              | S1-013         |
+| POST   | `/api/analysis-targets/[targetId]/reviews`           | Saves 1–100 reviews under a target the user owns.                                                         | S1-013         |
+| POST   | `/api/analysis-targets/[targetId]/ingestion`         | Starts asynchronous ingestion for an owned target using its stored Place ID or validated Google Maps URL. | S1-019         |
+| GET    | `/api/analysis-targets/[targetId]/ingestion`         | Reads the owned target's durable ingestion status without provider calls.                                 | S1-023         |
+| POST   | `/api/analysis-targets/[targetId]/ingestion/refresh` | Reconciles the stored owner/target/job binding and atomically saves verified results.                     | S1-023         |
+| POST   | `/api/ingestion/provider-callback/[attemptId]`       | Recovers a binding after verifying provider-body and per-attempt signatures; no review persistence.       | S1-023         |
+| POST   | `/api/analysis-targets/[targetId]/questions`         | Answers a question from the owned target's reviews and saves the exchange to its Q&A history.             | S2-011, S3-006 |
+| GET    | `/api/analysis-targets/[targetId]/questions`         | Lists the owned target's saved Q&A history, oldest first (see `docs/s3-006-persist-qa-history.md`).       | S3-006         |
+| POST   | `/api/analysis-targets/[targetId]/save-as`           | Copies an owned analysis, its reviews and its ingestion summary into a new analysis with a new name.      | S3-003         |
 
 `POST /api/analysis-targets/[targetId]/ingestion` is disabled by default. It returns HTTP `503`
 with error code `INGESTION_DISABLED` unless the server-side `INGESTION_ENABLED` environment
@@ -41,8 +44,28 @@ limited in the database to five reservations per owner per rolling 24 hours
 Provider results have a streamed 2 MiB limit and completion accepts at most 30
 reviews with bounded fields/metadata, independently checked by the completion RPC.
 `503 INGESTION_RESULT_LIMIT` retains an accepted job/hold without partial insertion.
-Browser users cannot DELETE analysis_targets through the Data API; there is no
-target deletion route. This preserves billing holds and the recovery audit.
+
+Review Q&A uses a separate account-wide rolling quota of 30 durable attempts per
+24 hours across all targets. Failed answer-service attempts remain charged. Deploy
+`20261125000000_increase_review_question_quota.sql` with the compatible application
+release as described in `docs/s3-qa-quota-30.md`.
+Browser users cannot directly DELETE `analysis_targets` through the Data API.
+S3-005 adds `DELETE /api/analysis-targets/[targetId]`: it verifies the session and target
+ownership, ignores body/query identity claims, and calls the authenticated
+`delete_owned_analysis(p_target_id)` RPC, which independently checks `auth.uid()` inside
+the deletion. Success returns `{ success: true, data: { deleted: true } }`; missing,
+foreign and malformed IDs return the same `404 TARGET_NOT_FOUND`. Responses are private/no-store.
+Reviews cascade with their analysis; ingestion audits are detached and retained, and both
+ingestion and Q&A usage reservations remain charged. The reviewed migration must be applied
+before the delete UI is exposed; see `docs/s3-005-delete-owned-analysis.md` for deployment,
+retention and rollback requirements. The existing PATCH rename handler remains available.
+S3-003 adds `POST /api/analysis-targets/[targetId]/save-as` with `{ "name": "..." }` (JSON,
+at most 4 KB, same name rules as rename). It checks ownership, then calls the authenticated
+`save_analysis_as(p_source_target_id, p_name)` RPC, which checks `auth.uid()` again, copies the
+reviews (new IDs) and the last successful ingestion summary, and never writes the source. Success
+returns `201` with the new analysis; missing, foreign and malformed IDs return `404
+TARGET_NOT_FOUND`; an owner with 200 analyses gets `409 ANALYSIS_LIMIT` (this cap applies to Save As only). Q&A history is not
+copied. See `docs/s3-003-save-as.md`.
 
 ### Target child routes (S1-013)
 

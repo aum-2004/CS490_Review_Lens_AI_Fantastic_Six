@@ -156,7 +156,7 @@ function QuestionForm({
       </p>
       <p id={questionHelpId} className="max-w-prose break-words text-sm text-muted-foreground">
         Active target: <span className="font-medium text-foreground">{targetName}</span> · Google
-        Maps. Ask questions about this target&apos;s saved reviews. Each account can make five
+        Maps. Ask questions about this target&apos;s saved reviews. Each account can make 30
         attempts within 24 hours. Failed answer-service attempts also count.
       </p>
       {!reviewsAvailable && (
@@ -265,6 +265,13 @@ function QuestionForm({
             </p>
             <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
             {answer.outcome === "answered" && <SupportingReviews citations={view.citations} />}
+            {answer.historySaved === false && (
+              <p className="text-xs text-muted-foreground">
+                {answer.historyFull
+                  ? "This analysis's Q&A history is full, so this response wasn't saved."
+                  : "This response wasn't saved to the analysis's Q&A history."}
+              </p>
+            )}
           </>
         )}
       </div>
