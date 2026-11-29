@@ -48,6 +48,11 @@ not reach test execution. The S3-017 tests were included in the passing full Jes
 lint, and typecheck had passed before the transcript-only validation update; the follow-up
 whole-repository format command stalled without reporting a result.
 
+**Subsequent manual validation:** The production build passed. Formatting, lint, and typecheck
+passed. The full Jest suite passed with 2,207 tests. Authenticated Playwright completed with 46
+passing tests and 1 failing navigation test; rerunning that navigation test individually passed.
+These results supplement, and do not replace, the original Codex validation history above.
+
 **AI assistance:** OpenAI Codex assisted with repository inspection, implementation, and automated
 tests. Human review remains required for authorization and CSV security behavior. No commit, push,
 or PR creation has been made.

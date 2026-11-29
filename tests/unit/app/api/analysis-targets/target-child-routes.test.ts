@@ -373,6 +373,32 @@ describe("GET /api/analysis-targets/[targetId]/reviews", () => {
 });
 
 describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
+  it("returns a header-only CSV for an owned target with no saved reviews", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 0 });
+
+    const response = await exportReviews(TARGET_A);
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe(
+      '"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n',
+    );
+  });
+
+  it("gives missing and malformed target ids the same safe response", async () => {
+    signInAs(USER_A);
+    useDatabase();
+
+    const responses = await Promise.all([
+      exportReviews(MISSING_TARGET),
+      exportReviews("not-a-uuid"),
+    ]);
+    const bodies = await Promise.all(responses.map((response) => response.json()));
+
+    expect(responses.map((response) => response.status)).toEqual([404, 404]);
+    expect(bodies).toEqual([NOT_FOUND_BODY, NOT_FOUND_BODY]);
+  });
+
   it("exports the selected user's complete saved dataset with private download headers", async () => {
     signInAs(USER_A);
     const { tables } = useDatabase();

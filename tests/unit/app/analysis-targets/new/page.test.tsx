@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import {
   NewAnalysisTargetLoading,
   ProtectedNewAnalysisTargetPage,
-} from "@/app/analysis-targets/new/page";
+} from "@/app/analysis-targets/new/page-content";
 import { requirePageUser } from "@/services/auth/access-control";
 import { AppShell } from "@/components/shared/AppShell";
 

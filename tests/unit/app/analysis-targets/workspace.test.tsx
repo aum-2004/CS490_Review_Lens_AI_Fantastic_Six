@@ -548,6 +548,10 @@ it("keeps target context when reviews fail and does not misrepresent failure as 
   expect(screen.getByRole("button", { name: "Ask question" })).toHaveAccessibleDescription(
     /couldn't load the saved reviews.*Retry loading/,
   );
+  expect(screen.getByRole("link", { name: "Export reviews as CSV" })).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/owned-target/reviews/export",
+  );
   expect(document.body.textContent).not.toContain("private SQL");
 });
 
