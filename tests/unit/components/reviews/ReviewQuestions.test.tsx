@@ -1,3 +1,4 @@
+jest.mock("@/lib/api/qa-history", () => ({ loadQaHistory: jest.fn(async () => []) }));
 import { Activity } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";

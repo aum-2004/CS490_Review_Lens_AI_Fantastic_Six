@@ -2,6 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { listAnalysisTargets } from "@/services/analysis-targets/list-analysis-targets";
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+
+// Workspace assertions exercise its props/collection state; history has dedicated integration tests.
+jest.mock("@/components/reviews/QaHistory", () => ({ QaHistory: () => null }));
 import { requirePageUser } from "@/services/auth/access-control";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {

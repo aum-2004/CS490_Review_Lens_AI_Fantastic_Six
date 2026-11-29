@@ -377,6 +377,38 @@ createServer(async (request, response) => {
     const limit = 200;
     return send(200, rows.slice(offset, offset + limit));
   }
+  if (url.pathname === "/rest/v1/review_qa_exchanges" && request.method === "GET") {
+    const identity = tokens.get(token);
+    if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) return send(401, {});
+    const target = targetRows.find(
+      (row) =>
+        "eq." + row.id === url.searchParams.get("analysis_target_id") &&
+        row.owner_id === identity.user.id,
+    );
+    if (!target) return send(200, []);
+    if (
+      url.searchParams.get("order") !== "created_at.asc,id.asc" ||
+      url.searchParams.get("limit") !== "200"
+    )
+      return send(400, {});
+    const questions =
+      target.id === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"
+        ? ["Bakery bread quality?", "Bakery queue length?"]
+        : target.id === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+          ? ["Cafe espresso taste?"]
+          : [];
+    return send(
+      200,
+      questions.map((question, index) => ({
+        id: `e0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        question,
+        outcome: "insufficient_evidence",
+        answer: `Saved response: ${question}`,
+        cited_review_ids: [],
+        created_at: `2026-11-28T10:00:0${index}Z`,
+      })),
+    );
+  }
   if (url.pathname === "/rest/v1/reviews" && request.method === "GET") {
     const identity = tokens.get(token);
     if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) return send(401, {});

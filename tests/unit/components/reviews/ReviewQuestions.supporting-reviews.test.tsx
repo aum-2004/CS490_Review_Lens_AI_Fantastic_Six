@@ -1,11 +1,13 @@
+jest.mock("@/lib/api/qa-history", () => ({ loadQaHistory: jest.fn(async () => []) }));
 import { Activity } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
 import { askReviewQuestion, type ReviewAnswer } from "@/lib/api/review-questions";
 import type { CitableReview } from "@/lib/qa/citations";
 
+const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: jest.fn(), bfcacheId: "page" }),
+  useRouter: () => ({ replace: mockReplace, bfcacheId: "page" }),
 }));
 jest.mock("@/lib/api/review-questions", () => ({
   ...jest.requireActual("@/lib/api/review-questions"),

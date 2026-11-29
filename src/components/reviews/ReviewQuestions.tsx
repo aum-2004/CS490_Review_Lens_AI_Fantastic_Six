@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useId, useRef, useState } from "react";
+import { useLayoutEffect, useId, useRef, useState, type ComponentType } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,6 +26,7 @@ import {
 import { reviewQuestionSchema } from "@/lib/validation/review-question";
 import { buildCitationView, type CitableReview } from "@/lib/qa/citations";
 import { SupportingReviews } from "./SupportingReviews";
+import { QaHistory } from "./QaHistory";
 
 type Props = {
   userId: string;
@@ -35,6 +36,15 @@ type Props = {
   unavailableMessage?: string;
   /** The active target's already-loaded reviews, used only to label citations. */
   reviews?: readonly CitableReview[];
+  /** Client-side integration slot for S3-008's separately owned clear button. */
+  historyActions?: ComponentType<HistoryActionControls>;
+};
+
+export type HistoryActionControls = {
+  targetId: string;
+  disabled: boolean;
+  /** Call only after the active target's DELETE request succeeds. */
+  onCleared: () => void;
 };
 
 const outcomeLabels = {
@@ -60,6 +70,7 @@ function QuestionForm({
   targetName,
   reviewsAvailable,
   reviews = [],
+  historyActions: HistoryActions,
   unavailableMessage = "No saved reviews are available for this target. Complete ingestion in the Ingestion panel before asking ReviewLens questions.",
 }: Props) {
   const router = useRouter();
@@ -74,6 +85,7 @@ function QuestionForm({
   const [answer, setAnswer] = useState<ReviewAnswer | null>(null);
   const [answeredQuestion, setAnsweredQuestion] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const form = useForm<{ question: string }>({
     resolver: zodResolver(reviewQuestionSchema),
     defaultValues: { question: "" },
@@ -88,6 +100,14 @@ function QuestionForm({
       : null;
 
   const { reset } = form;
+  const handleHistoryCleared = () => {
+    // The clear action must not race an answer still being generated for this analysis.
+    if (request.current) return;
+    setAnswer(null);
+    setAnsweredQuestion("");
+    setError(null);
+    setHistoryRevision((revision) => revision + 1);
+  };
   useLayoutEffect(
     () => () => {
       request.current?.abort();
@@ -166,6 +186,22 @@ function QuestionForm({
           <AlertDescription id={unavailableHelpId}>{unavailableMessage}</AlertDescription>
         </Alert>
       )}
+      <QaHistory
+        key={`${answer?.historyId ?? "saved"}:${historyRevision}`}
+        targetId={targetId}
+        reviews={reviews}
+        currentHistoryId={answer?.historyId}
+        initiallyEmpty={historyRevision > 0 && answer === null}
+        actions={
+          HistoryActions ? (
+            <HistoryActions
+              targetId={targetId}
+              disabled={pending}
+              onCleared={handleHistoryCleared}
+            />
+          ) : null
+        }
+      />
       <div className="flex flex-wrap gap-2">
         {["What stands out?", "What do customers praise?", "What could be improved?"].map(
           (question) => (
