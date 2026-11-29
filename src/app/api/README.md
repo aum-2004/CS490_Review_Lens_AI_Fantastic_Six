@@ -145,7 +145,8 @@ owned target that already has a successful one. Details: `docs/s3-009-reingest-e
   `503 JOB_BINDING_PENDING`, and `500 REINGEST_START_FAILED`.
 - **Headers:** every response is `Cache-Control: private, no-store`.
 - **Limits:** one active run per target. A refresh is a paid start: it counts toward the same five
-  reservations per owner per rolling 24 hours, failed attempts included, with no refund.
+  reservations per owner per rolling 24 hours, failed and detached attempts included, with no
+  refund. Save As copy rows (S3-003) made no provider request and are not counted.
 - **Merge-only:** completion goes through `finish_ingestion_attempt` → `merge_target_reviews`
   (S3-011). Reviews missing from a later response stay; no refresh removes or deactivates a review.
 - **Progress and retry:** progress uses the existing `POST .../ingestion/refresh` and

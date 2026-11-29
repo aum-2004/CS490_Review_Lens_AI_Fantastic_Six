@@ -63,9 +63,12 @@ with its own function, and it always creates a new row or fails with a reason.
 - **Billing holds** (`SUBMISSION_UNCERTAIN`, `RESULT_WINDOW_EXPIRED`) block a refresh with
   `REINGEST_BLOCKED` until the project team reconciles them, exactly as for a create.
 - **Daily limit.** A refresh is a paid start. It takes the same owner advisory lock and the same
-  count (five reservations per owner per rolling 24 hours, every attempt row counts, failed ones
-  included, no refund). It returns the existing `INGESTION_START_LIMIT` (HTTP `429`). Refreshes and
-  creates share the budget.
+  count (five reservations per owner per rolling 24 hours; every real attempt counts, failed ones
+  and ones detached by an S3-005 delete included, with no refund). It returns the existing
+  `INGESTION_START_LIMIT` (HTTP `429`). Refreshes and creates share the budget. S3-003 Save As
+  copy rows (`is_save_as_copy`) made no provider request and are not counted, by either RPC
+  (`20261128190000_reingest_budget_excludes_save_as_copies.sql` applies the rule #140 gave
+  `reserve_ingestion_attempt` to the refresh RPC).
 
 ## Ownership and security
 
@@ -219,6 +222,10 @@ Ingestion panel then polls a running attempt).
   and the shared daily budget including failed refreshes and the 24-hour window.
 - `tests/db/reingest-concurrency.test.sh`: two real sessions; the second refresh waits on the
   lock and is rejected.
+- `tests/db/reingest-budget-save-as.test.sql`: one paid collection plus four real Save As copies
+  can still refresh; a paid success, two failed refreshes, and a deleted target's detached attempt
+  still count, so the fifth paid attempt is allowed and the sixth gets `INGESTION_START_LIMIT`.
+  Mutation-checked: counting copies again, or excluding failed or detached attempts, fails it.
 - Unit: route (`reingest-route.test.ts`), service (`ingestion-reingest.test.ts`), control
   (`ReingestReviews.test.tsx`, including late 401, 404, terminal, accepted, and conflict responses
   after unmount, Activity hide, target change, and account change), Ingestion panel

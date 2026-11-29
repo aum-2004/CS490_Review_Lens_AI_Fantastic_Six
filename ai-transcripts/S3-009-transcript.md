@@ -2890,3 +2890,676 @@
   local browser: with both lookups failing, Try again sends no request."
 
   HEAD is still 7212f79; nothing was committed, staged or pushed.
+
+❯ deepshah@mac CS490_Review_Lens_AI_Fantastic_Six % git status
+  On branch feature/S3-009-reingest-existing-analysis
+  Your branch is up to date with
+  'origin/feature/S3-009-reingest-existing-analysis'.
+
+  Changes not staged for commit:
+    (use "git add <file>..." to update what will be committed)
+    (use "git restore <file>..." to discard changes in working directory)
+          modified:   ai-transcripts/S3-009-transcript.md
+          modified:   docs/s3-009-reingest-existing-analysis.md
+          modified:   src/app/api/README.md
+          modified:
+  src/components/analysis-targets/ProtectedTargetWorkspace.tsx
+          modified:   src/components/ingestion/IngestionPanel.tsx
+          modified:   src/components/ingestion/WorkspaceIngestion.tsx
+          modified:   src/services/ingestion/ingestion-reingest-state.ts
+          modified:   src/services/ingestion/ingestion-reingest.ts
+          modified:
+  tests/unit/app/analysis-targets/workspace-reingest.test.tsx
+          modified:
+  tests/unit/components/analysis-targets/IngestionPanel.test.tsx
+          modified:   tests/unit/services/ingestion/ingestion-reingest.test.ts
+
+  no changes added to commit (use "git add" and/or "git commit -a")
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six %
+  commands to commit anf push
+
+⏺ These commands stage the 10 code, test and doc files plus your transcript
+  update, commit, and push to the existing branch, which updates PR #137:
+
+  git add ai-transcripts/S3-009-transcript.md \
+    docs/s3-009-reingest-existing-analysis.md \
+    src/app/api/README.md \
+    src/components/analysis-targets/ProtectedTargetWorkspace.tsx \
+    src/components/ingestion/IngestionPanel.tsx \
+    src/components/ingestion/WorkspaceIngestion.tsx \
+    src/services/ingestion/ingestion-reingest-state.ts \
+    src/services/ingestion/ingestion-reingest.ts \
+    tests/unit/app/analysis-targets/workspace-reingest.test.tsx \
+    tests/unit/components/analysis-targets/IngestionPanel.test.tsx \
+    tests/unit/services/ingestion/ingestion-reingest.test.ts
+
+  git status   # check that all 11 files are staged and nothing is left over
+
+  git commit -m "S3-009: Keep an unknown retry classification separate from
+  initial" \
+    -m "- Classify a failed run's retry as refresh, initial, or unknown
+  (classifyRetry); unknown never falls back to the initial endpoint
+  - Disable Try again in the unknown state, with feedback and a Check again
+  action that reloads the server lookups
+  - Treat a baseline row that fails its owner/target/status re-check as
+  unreadable, not as nothing collected
+  - Add regressions: both lookups failing posts nothing and keeps reviews
+  visible; recovery; single-lookup failures; reloads; mismatched baseline row
+  - Document the unknown state in the feature doc and API README"
+
+  git push
+
+  After pushing, reply to Shawn on the PR. This is the earlier reply with the
+  one-line addition merged in:
+
+  ▎ Fixed. The retry classification is now refresh | initial | unknown; unknown
+  ▎ never falls back to the initial path. The persisted attempt_kind decides
+  ▎ first, then the baseline. If both fail, "Try again" is disabled with
+  ▎ feedback, and "Check again" reloads the server lookups via router.refresh(),
+  ▎ with no client request. A baseline row that fails its re-check now counts
+  ▎ as unreadable, not "nothing collected". Added regressions for both lookups
+  ▎ failing (no POST, reviews visible), recovery, and partial failures. Verified
+  ▎ in a local browser: with both lookups failing, Try again sends no request.
+  ▎ Ready for re-review.
+
+[Image #1]
+
+❯ there is a merge conflict
+⏺ Both sides only add a separate regression script, so "Accept both changes" is
+  the right resolution. Before you do, I'll check that main's new migration
+  doesn't clash with the S3-009 one, since a clash wouldn't show up as a text
+  conflict:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Migration timestamps are clear of collisions. I'm now checking the
+  migration-order check and main's changes to the S3-011 merge and Save As
+  migrations, since S3-009 depends on them. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Main's S3-003 Save As copies an ingestion_attempts row into the new target.
+  That touches what S3-009 reads (latest attempt, last success, the daily
+  quota), so here's how the copy is made:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Click Accept both changes. Each side only adds its own regression script to
+  tests/db/run.sh, so you want both lines, and the order doesn't matter. The
+  resolved section should look like this:
+
+  echo "Running two-session re-ingestion refresh regression"
+  bash tests/db/reingest-concurrency.test.sh "$db"
+
+  echo "Running two-session Save As consistency regression"
+  bash tests/db/save-analysis-as-concurrency.test.sh "$db"
+
+  "Accept both" may not add the blank line between the two blocks; add one if
+  it's missing. Make sure no <<<<<<<, ======= or >>>>>>> lines remain, then
+  click Mark as resolved and Commit merge.
+
+  There's also a conflict GitHub can't see, and it should be fixed before
+  merging. Main's S3-003 (Save As) adds a flag,
+  ingestion_attempts.is_save_as_copy. The copied row it creates "does not count
+  toward the owner's paid-start budget", and main updated the first-collection
+  RPC to skip those rows. My reserve_reingestion_attempt (S3-009 migration, line
+  75) still counts every attempt from the last 24 hours, copies included.
+
+  Here's how that goes wrong: a user collects reviews, then uses Save As within
+  24 hours. The copy keeps the original started_at, so each copy uses one of
+  their 5 daily refreshes even though nothing was paid for.
+
+  The fix is small and mine to make: a new migration dated after
+  20261128180000_save_analysis_as.sql that re-creates
+  reserve_reingestion_attempt with and not is_save_as_copy in the budget count,
+  plus a DB test. No teammate code changes.
+
+  Everything else that interacts with main looks fine. A Save As copy is a
+  succeeded row, so S3-009 correctly treats the copy as having a dataset (main's
+  doc says exactly that). Main also quoted merge_action in the S3-011 migration
+  for PostgreSQL 17, which S3-009 depends on but which needs no change on my
+  side.
+
+  After you commit the merge on GitHub:
+
+  git pull
+
+  Then tell me and I'll add the budget fix and rerun everything on the merged
+  code. Main also touched ProtectedTargetWorkspace.tsx, the API README and the
+  fixture. Git merged those automatically, but they still need testing.
+
+❯ deepshah@mac CS490_Review_Lens_AI_Fantastic_Six % git pull
+  remote: Enumerating objects: 194, done.
+  remote: Counting objects: 100% (177/177), done.
+  remote: Compressing objects: 100% (41/41), done.
+  remote: Total 61 (delta 42), reused 24 (delta 18), pack-reused 0 (from 0)
+  Unpacking objects: 100% (61/61), 9.68 KiB | 267.00 KiB/s, done.
+  From https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six
+     7d6356d..f4424c1  feature/S3-009-reingest-existing-analysis ->
+  origin/feature/S3-009-reingest-existing-analysis
+     0cb2d6f..f23fa15  feature/S3-017-csv-export ->
+  origin/feature/S3-017-csv-export
+  hint: You have divergent branches and need to specify how to reconcile them.
+  hint: You can do so by running one of the following commands sometime before
+  hint: your next pull:
+  hint:
+  hint:   git config pull.rebase false  # merge
+  hint:   git config pull.rebase true   # rebase
+  hint:   git config pull.ff only       # fast-forward only
+  hint:
+  hint: You can replace "git config" with "git config --global" to set a
+  default
+  hint: preference for all repositories. You can also pass --rebase,
+  --no-rebase,
+  hint: or --ff-only on the command line to override the configured default per
+  hint: invocation.
+  fatal: Need to specify how to reconcile divergent branches.
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six %
+
+⏺ Your local branch and GitHub's copy have each gained commits the other doesn't
+  have. I'll check what's on each side before suggesting a command:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Both sides contain a merge of main: one you made locally (4b000a1) and the one
+  from the GitHub conflict editor (f4424c1). I'll check whether they ended up
+  with the same code:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ GitHub has the better version, and your local merge holds nothing unique:
+
+  - GitHub's branch (f4424c1) has all your S3-009 work, including the latest
+    commit (7d6356d), merged with the current main: Save As #140, the PG17 fix
+    #141, Filter #136, and Q&A history #138.
+  - Your local merge (4b000a1) merged an older main that stops at Delete #134.
+    Everything in it is already in GitHub's version.
+  - Your working tree is clean, so nothing uncommitted is at risk.
+
+  So drop the local merge and match GitHub:
+
+  git branch backup/local-merge-4b000a1 4b000a1    # optional safety copy,
+  delete later
+  git reset --hard origin/feature/S3-009-reingest-existing-analysis
+  git status   # should say: up to date with
+  'origin/feature/S3-009-reingest-existing-analysis'
+
+  Don't run git pull --no-rebase here. It would merge the two merges into a
+  third merge commit and could re-raise the run.sh conflict.
+
+  Once you've reset, tell me and I'll:
+  1. confirm the merged tests/db/run.sh runs both regressions;
+  2. add the migration that stops Save As copies counting against the refresh
+     budget, plus its DB test;
+  3. rerun format, lint, typecheck, the full test suite, the DB tests and the
+     browser spec on the merged code.
+
+  You can delete the backup afterwards with git branch -D
+  backup/local-merge-4b000a1.
+
+❯ shawn — 4:08 PM
+  @Deep
+  Changes requested — S3-009 PR #137 at 7d6356dd.
+
+  The previous retry-routing and stale-response findings are resolved. However,
+  one integration correction remains under the agreed #140-first merge order:
+  I reproduced one paid ingestion + four Save As copies incorrectly blocking
+  refresh with INGESTION_START_LIMIT.
+  reserve_reingestion_attempt() counts the synthetic copy rows, although they
+  made no paid requests.
+  After #140 merges, add the agreed forward migration numbered after
+  20261128180000 to exclude is_save_as_copy rows. Add regression coverage
+  confirming real paid attempts—including failed and detached attempts—still
+  count.
+  Excluding copy rows in the disposable database allowed the same refresh.
+  PR 140 and 141 is merged to main and the merge ocnflict is resolved  whatr to
+  do next ?
+
+⏺ Shawn's finding is the Save As budget issue I flagged. First I'll check where
+  your local branch stands:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Your local branch still has the old local merge (4b000a1), so the first step
+  is yours: run the reset from my last message. I can't start the fix before
+  that, because git reset --hard would wipe out any edits I make now.
+
+  git branch backup/local-merge-4b000a1 4b000a1
+  git reset --hard origin/feature/S3-009-reingest-existing-analysis
+  git status   # expect: up to date with
+  'origin/feature/S3-009-reingest-existing-analysis'
+
+  Then tell me "reset done", and I'll make Shawn's fix:
+  1. Forward migration dated after 20261128180000_save_analysis_as.sql, for
+     example 20261128190000_reingest_budget_excludes_save_as_copies.sql. It
+     re-creates reserve_reingestion_attempt so the daily budget count skips
+     is_save_as_copy rows, the same rule main's #140 uses for first collections.
+     The existing S3-009 migration is left untouched.
+  2. DB regression tests, matching Shawn's reproduction and his ask:
+     - 1 paid attempt plus 4 Save As copies can still refresh (it failed with
+       INGESTION_START_LIMIT before the fix);
+     - real paid attempts still count, including failed attempts and attempts
+       detached by #134's delete;
+     - 5 real attempts still hit the limit.
+  3. Docs: a line on the quota in the feature doc and API README.
+  4. Verification on the merged code:
+     - format, lint, typecheck, the full test suite, and the browser spec;
+     - test:db against local Postgres only;
+     - a mutation check that putting copy rows back in the count fails the new
+       test.
+
+  Nothing hosted will be touched, and nothing will be committed or pushed.
+
+  Reply to Shawn now:
+
+  ▎ Thanks, agreed. Since #140 is merged, I'm adding a forward migration after
+  ▎ 20261128180000 that excludes is_save_as_copy rows from the refresh budget,
+  ▎ with DB regressions: 1 paid attempt plus 4 copies can refresh; failed and
+  ▎ detached paid attempts still count; 5 real attempts still hit the limit.
+  ▎ I'll ping you when it's pushed.
+
+❯ deepshah@mac CS490_Review_Lens_AI_Fantastic_Six %
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six % git branch
+  backup/local-merge-4b000a1 4b000a1
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six % git reset --hard
+  origin/feature/S3-009-reingest-existing-analysis
+
+  HEAD is now at f4424c1 Merge branch 'main' into
+  feature/S3-009-reingest-existing-analysis
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six % git status
+  On branch feature/S3-009-reingest-existing-analysis
+  Your branch is up to date with
+  'origin/feature/S3-009-reingest-existing-analysis'.
+
+  nothing to commit, working tree clean
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six %
+
+⏺ Reset done. HEAD is f4424c1, which has main with #140 and #141. Starting with
+  the S3-009 RPC and how #140 excluded copies in its own RPC:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The run.sh merge kept both regressions. Now the migration-naming rules, and
+  how the existing S3-009 DB test exercises the budget:
+
+  Listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+⏺ The new test will call save_analysis_as and delete_owned_analysis the way
+  their own tests do, through the real code path, and I'm checking those call
+  patterns now. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Writing the forward migration. It's the same function body with one added
+  predicate, as #140 did for reserve_ingestion_attempt:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Bash(python3 - <<'EOF'
+      src=open("supabase/migrations/20261127120000_reingest_existing_analysis.sq
+      l").read()…)
+  ⎿  Created supabase/migrations/20261128190000_reingest_budget_excludes_sa
+     ve_as_copies.sql +71
+       1 +-- S3-009 follow-up after S3-003 (#140). Design: docs/s3-009-re
+         +ingest-existing-analysis.md.                                   
+       2 +--                                                             
+       3 +-- 20261128180000_save_analysis_as made Save As copy rows (is_s
+         +ave_as_copy) free: they made no                                
+       4 +-- provider request, and reserve_ingestion_attempt stopped coun
+         +ting them. reserve_reingestion_attempt                         
+       5 +-- (20261127120000) still counted them, so one paid collection 
+         +plus four Save As copies refused a                             
+       6 +-- refresh with INGESTION_START_LIMIT. This replaces the functi
+         +on with the same body plus that one                            
+       7 +-- exclusion. Signature, SECURITY DEFINER, empty search_path, a
+         +nd grants are unchanged.                                       
+       8 +                                                               
+       9 +create or replace function public.reserve_reingestion_attempt(p
+         +_target_id uuid, p_owner_id uuid)                              
+      10 +returns jsonb language plpgsql security definer set search_path
+         + = '' as $$                                                    
+      11 +declare target public.analysis_targets; attempt public.ingestio
+         +n_attempts;                                                    
+      12 +begin                                                          
+      13 +  -- Ownership first, under the same target lock that serialize
+         +s reserve_ingestion_attempt, so a                              
+      14 +  -- create and a refresh (or two refreshes) for one target can
+         + never both pass the checks below.                             
+      15 +  select * into target from public.analysis_targets            
+      16 +    where id = p_target_id and owner_id = p_owner_id for update
+         +;                                                              
+      17 +  if not found then raise exception 'Target unavailable' using 
+         +errcode = 'P0002'; end if;                                     
+      18 +                                                               
+      19 +  -- One active run per target. Unlike a create request, a refr
+         +esh is never answered with the                                 
+      20 +  -- running attempt: it is rejected so the caller knows nothin
+         +g new was started.                                             
+      21 +  select * into attempt from public.ingestion_attempts         
+      22 +    where analysis_target_id = p_target_id                     
+      23 +      and (status = 'processing' or error_code in ('SUBMISSION_
+         +UNCERTAIN', 'RESULT_WINDOW_EXPIRED'))                          
+      24 +    order by started_at desc, id desc limit 1;                 
+      25 +  if found then                                                
+      26 +    if attempt.status = 'processing' then                      
+      27 +      raise exception 'REINGEST_IN_PROGRESS' using errcode = 'P
+         +0001';                                                         
+      28 +    end if;                                                    
+      29 +    raise exception 'REINGEST_BLOCKED' using errcode = 'P0001';
+      30 +  end if;                                                      
+      31 +                                                               
+      32 +  -- A refresh needs an existing dataset; the first collection 
+         +uses reserve_ingestion_attempt.                                
+      33 +  -- Detached audit rows (analysis_target_id null after an S3-0
+         +05 delete) never match.                                        
+      34 +  if not exists (                                              
+      35 +    select 1 from public.ingestion_attempts                    
+      36 +    where analysis_target_id = p_target_id and owner_id = p_own
+         +er_id and status = 'succeeded'                                 
+      37 +  ) then                                                       
+      38 +    raise exception 'REINGEST_UNAVAILABLE' using errcode = 'P00
+         +01';                                                           
+      39 +  end if;                                                      
+      40 +                                                               
+     … +31 lines (ctrl+o to expand)
+
+⏺ The only code change is the one-line is_save_as_copy fix. I'm adding a DB
+  regression test next, driving the real Save As and Delete RPCs. · summary
+
+⏺ Write(tests/db/reingest-budget-save-as.test.sql)
+  ⎿  Wrote 146 lines to tests/db/reingest-budget-save-as.test.sql
+      1 -- S3-009 after S3-003 (#140): Save As copy rows made no provider
+         request and must not use the
+      2 -- refresh budget, while every real paid attempt (failed and deta
+        ched ones included) still counts.
+      3 -- Run with `npm run test:db`. Everything rolls back.
+      4 --
+      5 -- User D: c3090000-0000-4000-8000-0000000000d1  target d1 (one p
+        aid collection, four Save As copies)
+      6 -- User E: c3090000-0000-4000-8000-0000000000e1  targets e1, e2 (
+        paid, failed, and detached attempts)
+     … +140 lines (ctrl+o to expand)
+
+⏺ Running the DB suite against local Postgres. run.sh uses createdb on the local
+  socket with a throwaway reviewlens_test_$$ database.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The DB run is still going after 10 minutes. I'll check where it is:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ It's stuck at a Password: prompt, so local Postgres wants credentials this
+  shell doesn't have. Stopping it:
+
+⏺ Stop Task
+  ⎿  grep '"test:db"' package.json; echo "PGHOST=${PGHOST:-<unset>}
+     PGDATABASE=${PGDATABASE:-<unset>}"; export
+     PATH=$HOME/.nvm/versions/node/v24.22.3/bin:$PATH && np… · stopped
+
+⏺ Stopped. I'll find out how local Postgres is set up, since earlier test:db
+  runs in this session passed:
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ No Postgres is listening right now, and the earlier runs used
+  PGHOST=127.0.0.1. I'll pull the exact earlier test:db command out of this
+  session's transcript:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I'm checking whether the disposable Postgres 15 test cluster from earlier runs
+  still exists so I can restart it. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The old cluster is gone; the scratchpad has been cleaned. I'll create a new
+  local trust-auth cluster in the scratchpad. It listens only on 127.0.0.1, and
+  nothing in it is hosted.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ The socket path is longer than macOS allows, so I'm switching to TCP only:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Local Postgres is up. Running the full DB suite against it:
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+⏺ The new migration is applied and both the new test and the existing budget
+  test pass. I'm running the three mutation checks next, each of which should
+  fail the new test. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All three mutations fail as expected, with m1 reproducing Shawn's exact
+  INGESTION_START_LIMIT, and the migration file is restored byte-identical. Next
+  I'm finding the quota lines in the feature doc and README. · summary
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+⏺ Bash(export PATH=$HOME/.nvm/versions/node/v24.22.3/bin:$PATH && python3 -
+      <<'EOF'
+      def rep(p, pairs):…)
+  ⎿  Updated docs/s3-009-reingest-existing-analysis.md +10 -3
+      63  - **Billing holds** (`SUBMISSION_UNCERTAIN`, `RESULT_WINDOW_EXP
+          IRED`) block a refresh with
+      64    `REINGEST_BLOCKED` until the project team reconciles them, ex
+          actly as for a create.
+      65  - **Daily limit.** A refresh is a paid start. It takes the same
+           owner advisory lock and the same
+      66 -  count (five reservations per owner per rolling 24 hours, ever
+         -y attempt row counts, failed ones                              
+      67 -  included, no refund). It returns the existing `INGESTION_STAR
+         -T_LIMIT` (HTTP `429`). Refreshes and                           
+      68 -  creates share the budget.                                    
+      66 +  count (five reservations per owner per rolling 24 hours; ever
+         +y real attempt counts, failed ones                             
+      67 +  and ones detached by an S3-005 delete included, with no refun
+         +d). It returns the existing                                    
+      68 +  `INGESTION_START_LIMIT` (HTTP `429`). Refreshes and creates s
+         +hare the budget. S3-003 Save As                                
+      69 +  copy rows (`is_save_as_copy`) made no provider request and ar
+         +e not counted, by either RPC                                   
+      70 +  (`20261128190000_reingest_budget_excludes_save_as_copies.sql`
+         + applies the rule #140 gave                                    
+      71 +  `reserve_ingestion_attempt` to the refresh RPC).             
+      72 
+      73  ## Ownership and security
+      74 
+     ...
+      222    and the shared daily budget including failed refreshes and t
+           he 24-hour window.
+      223  - `tests/db/reingest-concurrency.test.sh`: two real sessions;
+           the second refresh waits on the
+      224    lock and is rejected.
+      225 +- `tests/db/reingest-budget-save-as.test.sql`: one paid collec
+          +tion plus four real Save As copies                            
+      226 +  can still refresh; a paid success, two failed refreshes, and
+          + a deleted target's detached attempt                          
+      227 +  still count, so the fifth paid attempt is allowed and the si
+          +xth gets `INGESTION_START_LIMIT`.                             
+      228 +  Mutation-checked: counting copies again, or excluding failed
+          + or detached attempts, fails it.                              
+      229  - Unit: route (`reingest-route.test.ts`), service (`ingestion-
+           reingest.test.ts`), control
+      230    (`ReingestReviews.test.tsx`, including late 401, 404, termin
+           al, accepted, and conflict responses
+      231    after unmount, Activity hide, target change, and account cha
+           nge), Ingestion panel
+  ⎿  Updated src/app/api/README.md +2 -1
+      145    `503 JOB_BINDING_PENDING`, and `500 REINGEST_START_FAILED`.
+      146  - **Headers:** every response is `Cache-Control: private, no-s
+           tore`.
+      147  - **Limits:** one active run per target. A refresh is a paid s
+           tart: it counts toward the same five
+      148 -  reservations per owner per rolling 24 hours, failed attempts
+          - included, with no refund.                                    
+      148 +  reservations per owner per rolling 24 hours, failed and deta
+          +ched attempts included, with no                               
+      149 +  refund. Save As copy rows (S3-003) made no provider request 
+          +and are not counted.                                          
+      150  - **Merge-only:** completion goes through `finish_ingestion_at
+           tempt` → `merge_target_reviews`
+      151    (S3-011). Reviews missing from a later response stay; no ref
+           resh removes or deactivates a review.
+      152  - **Progress and retry:** progress uses the existing `POST ...
+           /ingestion/refresh` and
+
+⏺ Docs are updated, and the migration-name check passes. Next, the full
+  verification on the merged code, with the browser spec run under the same
+  fixture conditions as before:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Run 1 had one failure in ReviewQuestions.test.tsx, the same teammate file as
+  the earlier flake. Run 2 passed everything. The Playwright command printed
+  nothing, so I'm checking both:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The unit flake is the same ReviewQuestions focus test as before, with a
+  different parameter. Playwright's web server didn't start, so I'm reading why:
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+⏺ The browser spec can't start because your own next dev (PID 19772, port 3000)
+  is running in this folder, so I'm leaving it alone and stopping only my
+  temporary Postgres before checking the final state. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I've made Shawn's fix: Save As copies no longer use up the refresh budget. The
+  full DB suite passes on the merged branch, and the new test reproduces his
+  exact failure when the fix is reverted. Nothing is committed.
+
+  What changed
+
+  - New migration 20261128190000_reingest_budget_excludes_save_as_copies.sql,
+    dated after #140's 20261128180000. It re-creates reserve_reingestion_attempt
+    with one added line, and not is_save_as_copy, in the daily-budget count.
+    That's the same rule #140 gave the first-collection RPC. The existing S3-009
+    migration is untouched.
+  - New DB test tests/db/reingest-budget-save-as.test.sql. It goes through the
+    real Save As and Delete functions, with no hand-made copy rows:
+    - Shawn's case: 1 paid collection plus 4 Save As copies can still refresh.
+    - Paid attempts still count: a success, two failed refreshes, and a deleted
+      target's detached attempt add up to 4, so the 5th paid attempt is allowed
+      and the 6th gets INGESTION_START_LIMIT. Another Save As copy in the middle
+      doesn't change that.
+  - Docs: the feature doc's daily-limit section and the API README's limits line
+    now say copies are free and failed or detached attempts count.
+
+  Results
+
+  ┌────────────────────────┬────────────────────────────────────────────────┐
+  │         Check          │                     Result                     │
+  ├────────────────────────┼────────────────────────────────────────────────┤
+  │ test:db, full suite    │ all pass, including the new test and the       │
+  │ (local Postgres 15)    │ existing S3-009 budget test                    │
+  ├────────────────────────┼────────────────────────────────────────────────┤
+  │ Format, lint,          │                                                │
+  │ typecheck,             │ pass                                           │
+  │ migration-name check   │                                                │
+  ├────────────────────────┼────────────────────────────────────────────────┤
+  │                        │ 2539/2539 on run 2; run 1 had 1 failure, the   │
+  │ Full npm test          │ same flaky ReviewQuestions focus test from     │
+  │                        │ S3-013, which none of my files touch           │
+  ├────────────────────────┼────────────────────────────────────────────────┤
+  │ Browser spec           │ not run (below)                                │
+  └────────────────────────┴────────────────────────────────────────────────┘
+
+  DB mutation checks (migration restored byte-identical after each):
+  - Counting copies again fails with Shawn's exact INGESTION_START_LIMIT.
+  - Not counting failed attempts fails ("a sixth paid refresh was allowed").
+  - Not counting detached attempts fails the same way.
+
+  The browser spec couldn't run because your own next dev is running on port
+  3000 (PID 19772), and Next allows one dev server per folder. I didn't stop it.
+  Nothing on the page changed this round, but the merged code is new, so after
+  stopping your server it's worth running:
+
+  INGESTION_ENABLED=false npx playwright test --config=playwright.auth.config.ts
+  tests/e2e/auth/target-workspace.spec.ts
+
+  test:db ran on a temporary trust-auth Postgres cluster in the scratchpad, on
+  127.0.0.1 only, which I stopped afterwards. Nothing hosted was touched.
+
+  To commit
+
+  There are 2 new files plus 2 modified docs:
+
+  git add
+  supabase/migrations/20261128190000_reingest_budget_excludes_save_as_copies.sql
+  \
+    tests/db/reingest-budget-save-as.test.sql \
+    docs/s3-009-reingest-existing-analysis.md src/app/api/README.md
+  git commit -m "S3-009: Exclude Save As copy rows from the refresh budget"
+  git push
+
+  Reply to Shawn:
+
+  ▎ Fixed in a forward migration after 20261128180000:
+  ▎ reserve_reingestion_attempt now excludes is_save_as_copy rows from the
+  ▎ budget, the same rule #140 uses for first collections. New DB regression
+  ▎ using the real Save As and Delete RPCs: 1 paid collection plus 4 copies can
+  ▎ refresh; a success, two failed refreshes, and a deleted target's detached
+  ▎ attempt still count, so the 6th paid attempt gets INGESTION_START_LIMIT.
+  ▎ Mutation-checked: counting copies again, or excluding failed or detached
+  ▎ attempts, fails it. Full test:db passes. Ready for re-review.
+
+  HEAD is still f4424c1; nothing was committed, staged or pushed.
+
+❯ deepshah@mac CS490_Review_Lens_AI_Fantastic_Six % git status
+  On branch feature/S3-009-reingest-existing-analysis
+  Your branch is up to date with
+  'origin/feature/S3-009-reingest-existing-analysis'.
+
+  Changes not staged for commit:
+    (use "git add <file>..." to update what will be committed)
+    (use "git restore <file>..." to discard changes in working directory)
+          modified:   docs/s3-009-reingest-existing-analysis.md
+          modified:   src/app/api/README.md
+
+  Untracked files:
+    (use "git add <file>..." to include in what will be committed)
+          supabase/migrations/20261128190000_reingest_budget_excludes_save_as_c
+  opies.sql
+          tests/db/reingest-budget-save-as.test.sql
+
+  no changes added to commit (use "git add" and/or "git commit -a")
+  deepshah@mac CS490_Review_Lens_AI_Fantastic_Six %
+  commands to commit and push
+
+⏺ These commands stage the 4 files from Shawn's budget fix, commit, and push to
+  the existing branch, which updates PR #137:
+
+  git add
+  supabase/migrations/20261128190000_reingest_budget_excludes_save_as_copies.sql
+  \
+    tests/db/reingest-budget-save-as.test.sql \
+    docs/s3-009-reingest-existing-analysis.md \
+    src/app/api/README.md
+
+  git status   # check that all 4 files are staged and nothing is left over
+
+  git commit -m "S3-009: Exclude Save As copy rows from the refresh budget" \
+    -m "- Forward migration after 20261128180000 re-creates
+  reserve_reingestion_attempt with 'and not is_save_as_copy' in the daily-budget
+  count, matching reserve_ingestion_attempt (#140)
+  - DB regression via the real Save As and Delete RPCs: 1 paid collection plus 4
+  copies can refresh; successful, failed, and detached paid attempts still
+  count, so the 6th paid attempt gets INGESTION_START_LIMIT
+  - Document the rule in the feature doc and API README"
+
+  git push
+
+  ai-transcripts/S3-009-transcript.md isn't in your git status this time, so
+  it's left out. If you update it before committing, add it to the git add line.
+
+  After pushing, post the reply from my last message on the PR for Shawn. When
+  your dev server on port 3000 is stopped, you can also run the browser spec I
+  couldn't:
+
+  INGESTION_ENABLED=false npx playwright test --config=playwright.auth.config.ts
+  tests/e2e/auth/target-workspace.spec.ts
