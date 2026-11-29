@@ -28,6 +28,7 @@ Current endpoints:
 | POST   | `/api/ingestion/provider-callback/[attemptId]`       | Recovers a binding after verifying provider-body and per-attempt signatures; no review persistence.       | S1-023         |
 | POST   | `/api/analysis-targets/[targetId]/questions`         | Answers a question from the owned target's reviews and saves the exchange to its Q&A history.             | S2-011, S3-006 |
 | GET    | `/api/analysis-targets/[targetId]/questions`         | Lists the owned target's saved Q&A history, oldest first (see `docs/s3-006-persist-qa-history.md`).       | S3-006         |
+| POST   | `/api/analysis-targets/[targetId]/save-as`           | Copies an owned analysis, its reviews and its ingestion summary into a new analysis with a new name.      | S3-003         |
 
 `POST /api/analysis-targets/[targetId]/ingestion` is disabled by default. It returns HTTP `503`
 with error code `INGESTION_DISABLED` unless the server-side `INGESTION_ENABLED` environment
@@ -58,6 +59,13 @@ Reviews cascade with their analysis; ingestion audits are detached and retained,
 ingestion and Q&A usage reservations remain charged. The reviewed migration must be applied
 before the delete UI is exposed; see `docs/s3-005-delete-owned-analysis.md` for deployment,
 retention and rollback requirements. The existing PATCH rename handler remains available.
+S3-003 adds `POST /api/analysis-targets/[targetId]/save-as` with `{ "name": "..." }` (JSON,
+at most 4 KB, same name rules as rename). It checks ownership, then calls the authenticated
+`save_analysis_as(p_source_target_id, p_name)` RPC, which checks `auth.uid()` again, copies the
+reviews (new IDs) and the last successful ingestion summary, and never writes the source. Success
+returns `201` with the new analysis; missing, foreign and malformed IDs return `404
+TARGET_NOT_FOUND`; an owner with 200 analyses gets `409 ANALYSIS_LIMIT` (this cap applies to Save As only). Q&A history is not
+copied. See `docs/s3-003-save-as.md`.
 
 ### Target child routes (S1-013)
 
