@@ -48,7 +48,7 @@ it("empties saved history and the current answer after a confirmed clear, preser
   const saved = row("Bakery bread?");
   load.mockResolvedValue([saved]);
   render(<ReviewQuestions {...props} historyActions={historyAction} />);
-  await screen.findByText("Question: Bakery bread?");
+  await screen.findByText("Bakery bread?");
   ask.mockResolvedValue({
     targetId: props.targetId,
     outcome: saved.outcome,
@@ -67,7 +67,7 @@ it("empties saved history and the current answer after a confirmed clear, preser
   load.mockResolvedValue([]);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clear history" })));
   expect(screen.queryByText("Current response")).not.toBeInTheDocument();
-  expect(screen.queryByText("Question: Bakery bread?")).not.toBeInTheDocument();
+  expect(screen.queryByText("Bakery bread?")).not.toBeInTheDocument();
   expect(screen.getByText(/No saved Q&A yet/)).toBeVisible();
   expect(screen.getByRole("textbox", { name: /Question/ })).toHaveValue("Next draft");
   await waitFor(() => expect(load).toHaveBeenCalledTimes(3));
@@ -87,7 +87,7 @@ it("discards a pre-clear GET that resolves after clearing", async () => {
   expect(signal.aborted).toBe(true);
   expect(screen.getByText(/No saved Q&A yet/)).toBeVisible();
   await act(async () => resolve([row("Deleted question?")]));
-  expect(screen.queryByText("Question: Deleted question?")).not.toBeInTheDocument();
+  expect(screen.queryByText("Deleted question?")).not.toBeInTheDocument();
 });
 
 it("disables clearing during answer generation and guards the success callback", async () => {
@@ -110,14 +110,14 @@ it("disables clearing during answer generation and guards the success callback",
       }}
     />,
   );
-  await screen.findByText("Question: Bakery bread?");
+  await screen.findByText("Bakery bread?");
   fireEvent.change(screen.getByRole("textbox", { name: /Question/ }), {
     target: { value: "New question?" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Clear history" })).toBeDisabled());
   await act(async () => controls.runClear(async () => {}));
-  expect(screen.getByText("Question: Bakery bread?")).toBeVisible();
+  expect(screen.getByText("Bakery bread?")).toBeVisible();
   await act(async () =>
     finish({
       targetId: props.targetId,
@@ -137,13 +137,13 @@ it("does not clear a new target through a previous target's callback", async () 
     return historyAction(value);
   };
   const view = render(<ReviewQuestions {...props} historyActions={renderActions} />);
-  await screen.findByText("Question: Bakery bread?");
+  await screen.findByText("Bakery bread?");
   const oldCallback = controls.runClear;
   load.mockResolvedValue([row("Cafe espresso?")]);
   view.rerender(<ReviewQuestions {...props} targetId="target-b" historyActions={renderActions} />);
-  await screen.findByText("Question: Cafe espresso?");
+  await screen.findByText("Cafe espresso?");
   await act(async () => oldCallback(async () => {}));
-  expect(screen.getByText("Question: Cafe espresso?")).toBeVisible();
+  expect(screen.getByText("Cafe espresso?")).toBeVisible();
   expect(controls.targetId).toBe("target-b");
 });
 
@@ -210,7 +210,7 @@ it("preserves history and releases the guard when DELETE fails", async () => {
       }}
     />,
   );
-  await screen.findByText("Question: Keep this question?");
+  await screen.findByText("Keep this question?");
   const failure = new Error("DELETE failed");
   await act(async () => {
     await expect(
@@ -219,7 +219,7 @@ it("preserves history and releases the guard when DELETE fails", async () => {
       }),
     ).rejects.toBe(failure);
   });
-  expect(screen.getByText("Question: Keep this question?")).toBeVisible();
+  expect(screen.getByText("Keep this question?")).toBeVisible();
   expect(screen.getByRole("button", { name: "Ask question" })).toBeEnabled();
 });
 
@@ -251,7 +251,7 @@ it("an old Activity DELETE cannot clear restored history or release a newer DELE
   expect(oldSignal.aborted).toBe(true);
   load.mockResolvedValue([row("Restored history?")]);
   view.rerender(content("visible"));
-  await screen.findByText("Question: Restored history?");
+  await screen.findByText("Restored history?");
   let resolveNew!: () => void;
   let newClear!: Promise<boolean>;
   await act(async () => {
@@ -266,7 +266,7 @@ it("an old Activity DELETE cannot clear restored history or release a newer DELE
     resolveOld();
     expect(await oldClear).toBe(false);
   });
-  expect(screen.getByText("Question: Restored history?")).toBeVisible();
+  expect(screen.getByText("Restored history?")).toBeVisible();
   expect(screen.getByRole("button", { name: "Ask question" })).toBeDisabled();
   load.mockResolvedValue([]);
   await act(async () => {
@@ -279,14 +279,14 @@ it("an old Activity DELETE cannot clear restored history or release a newer DELE
 it("does not invite questions when asking is unavailable and history is empty", async () => {
   render(<ReviewQuestions {...props} reviewsAvailable={false} />);
   expect(await screen.findByText("No saved Q&A history for this analysis.")).toBeVisible();
-  expect(screen.queryByText(/Ask a question below/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Ask a question above/)).not.toBeInTheDocument();
 });
 
 it("explains where the latest exchange appears when it is the only saved response", async () => {
   const exchange = row("Bakery bread?");
   load.mockResolvedValue([exchange]);
   render(<QaHistory targetId={props.targetId} reviews={[]} currentHistoryId={exchange.id} />);
-  expect(await screen.findByText("Your latest saved response is shown below.")).toBeVisible();
+  expect(await screen.findByText("Your latest saved response is shown above.")).toBeVisible();
   expect(screen.queryByRole("list", { name: "Saved Q&A exchanges" })).not.toBeInTheDocument();
 });
 
@@ -298,14 +298,33 @@ it("restores every exchange in server order on reopen, even when asking is unava
     within(list)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual([
-    expect.stringContaining("Question: Bakery bread?"),
-    expect.stringContaining("Question: Bakery queue?"),
-  ]);
+  ).toEqual([expect.stringContaining("Bakery bread?"), expect.stringContaining("Bakery queue?")]);
   view.unmount();
   render(<ReviewQuestions {...props} />);
-  expect(await screen.findByText("Question: Bakery bread?")).toBeVisible();
+  expect(await screen.findByText("Bakery bread?")).toBeVisible();
   expect(load).toHaveBeenCalledTimes(2);
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it("puts collapsed question-only history after the composer and expands each response independently", async () => {
+  const first = row("Bakery bread?");
+  const second = row("Bakery queue?", 2);
+  load.mockResolvedValue([first, second]);
+  render(<ReviewQuestions {...props} />);
+  const history = await screen.findByRole("region", { name: "Saved Q&A history" });
+  const summary = await screen.findByText(first.question, { exact: true });
+  expect(summary.tagName).toBe("SUMMARY");
+  expect(
+    screen.getByRole("textbox", { name: /Question/ }).compareDocumentPosition(history) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getByText(first.answer)).not.toBeVisible();
+  expect(screen.getByText(second.answer)).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText(first.answer)).toBeVisible();
+  expect(screen.getByText(second.answer)).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(screen.getByText(first.answer)).not.toBeVisible();
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -321,14 +340,14 @@ it("replaces history across targets and accounts and ignores a late old response
   const oldSignal = load.mock.calls[0][1];
   load.mockResolvedValue([row("Cafe espresso?")]);
   view.rerender(<ReviewQuestions {...props} targetId="target-b" targetName="Cafe" />);
-  expect(await screen.findByText("Question: Cafe espresso?")).toBeVisible();
+  expect(await screen.findByText("Cafe espresso?")).toBeVisible();
   expect(oldSignal.aborted).toBe(true);
   await act(async () => resolve([row("Bakery bread?")]));
-  expect(screen.queryByText("Question: Bakery bread?")).not.toBeInTheDocument();
+  expect(screen.queryByText("Bakery bread?")).not.toBeInTheDocument();
   load.mockResolvedValue([]);
   view.rerender(<ReviewQuestions {...props} userId="user-b" targetId="target-b" />);
   expect(await screen.findByText(/No saved Q&A yet/)).toBeVisible();
-  expect(screen.queryByText("Question: Cafe espresso?")).not.toBeInTheDocument();
+  expect(screen.queryByText("Cafe espresso?")).not.toBeInTheDocument();
 });
 
 it("refetches when an Activity page becomes visible again", async () => {
@@ -338,7 +357,7 @@ it("refetches when an Activity page becomes visible again", async () => {
       <ReviewQuestions {...props} />
     </Activity>,
   );
-  await screen.findByText("Question: Bakery bread?");
+  await screen.findByText("Bakery bread?");
   view.rerender(
     <Activity mode="hidden">
       <ReviewQuestions {...props} />
@@ -350,8 +369,8 @@ it("refetches when an Activity page becomes visible again", async () => {
       <ReviewQuestions {...props} />
     </Activity>,
   );
-  expect(await screen.findByText("Question: Bakery queue?")).toBeVisible();
-  expect(screen.queryByText("Question: Bakery bread?")).not.toBeInTheDocument();
+  expect(await screen.findByText("Bakery queue?")).toBeVisible();
+  expect(screen.queryByText("Bakery bread?")).not.toBeInTheDocument();
 });
 
 it("shows loading, a safe error, and retries without spending an answer attempt", async () => {
@@ -390,7 +409,7 @@ it("times out a stalled load, ignores its late response, and allows retry", asyn
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn't load the Q&A history.");
     expect(load.mock.calls[0][1].aborted).toBe(true);
     await act(async () => resolve([row("Too late?")]));
-    expect(screen.queryByText("Question: Too late?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Too late?")).not.toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     expect(screen.getByText(/No saved Q&A yet/)).toBeVisible();
   } finally {
@@ -403,7 +422,7 @@ it("keeps earlier exchanges after asking again without duplicating the latest re
   const second = row("Bakery queue?", 2);
   load.mockResolvedValue([first]);
   render(<ReviewQuestions {...props} />);
-  await screen.findByText("Question: Bakery bread?");
+  await screen.findByText("Bakery bread?");
   ask.mockResolvedValue({
     targetId: props.targetId,
     outcome: second.outcome,
@@ -421,7 +440,7 @@ it("keeps earlier exchanges after asking again without duplicating the latest re
     expect(screen.queryByRole("status", { name: "Loading Q&A history" })).not.toBeInTheDocument(),
   );
   expect(screen.getAllByText(second.answer)).toHaveLength(1);
-  expect(screen.getByText("Question: Bakery bread?")).toBeVisible();
+  expect(screen.getByText("Bakery bread?")).toBeVisible();
 });
 
 it("renders saved text safely and resolves supporting evidence only within the active target", async () => {
@@ -442,7 +461,8 @@ it("renders saved text safely and resolves supporting evidence only within the a
       ]}
     />,
   );
-  expect(await screen.findByText("Question: <script>private()</script>")).toBeVisible();
+  expect(await screen.findByText("<script>private()</script>")).toBeVisible();
+  fireEvent.click(screen.getByText("<script>private()</script>"));
   expect(screen.getByText("Bread [1]")).toBeVisible();
   expect(screen.queryByText("FOREIGN_REVIEW")).not.toBeInTheDocument();
   expect(container.querySelector("script")).toBeNull();

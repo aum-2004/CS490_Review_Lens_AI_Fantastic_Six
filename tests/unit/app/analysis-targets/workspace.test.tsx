@@ -509,7 +509,7 @@ it("offers owned targets after verification and keeps context if the switch list
     "aria-current",
     "page",
   );
-  expect(nav.getByRole("link", { name: /^Cafe / })).toHaveAttribute(
+  expect(nav.getByRole("link", { name: "Cafe" })).toHaveAttribute(
     "href",
     "/analysis-targets/other-owned-target",
   );

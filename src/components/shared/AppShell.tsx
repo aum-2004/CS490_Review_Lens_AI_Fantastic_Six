@@ -38,7 +38,7 @@ export async function AppShell({
       >
         Skip to main content
       </a>
-      <Navigation key={userId} email={email} savedAnalyses={savedAnalyses} />
+      <Navigation key={userId} userId={userId} email={email} savedAnalyses={savedAnalyses} />
       <div className="flex min-w-0 flex-col">
         <main
           id="main-content"

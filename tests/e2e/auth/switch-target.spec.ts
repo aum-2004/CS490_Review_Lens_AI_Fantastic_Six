@@ -69,7 +69,7 @@ test("switches owned targets with keyboard navigation and updates all active con
   await expect(switcher).toBeFocused();
   await expect(nav).toBeHidden();
   await page.keyboard.press("Enter");
-  const next = nav.getByRole("link", { name: /^A coffee shop / });
+  const next = nav.getByRole("link", { name: "A coffee shop", exact: true });
   await next.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/analysis-targets/${coffee}`);

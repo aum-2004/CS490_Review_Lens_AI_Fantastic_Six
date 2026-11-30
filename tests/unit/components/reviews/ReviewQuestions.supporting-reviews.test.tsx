@@ -56,8 +56,7 @@ beforeEach(() => {
 it("opens only the complete cited subset in citation order, not every supplied review", async () => {
   render(<ReviewQuestions {...props} />);
   await submitAndWait();
-  fireEvent.click(screen.getByText("View all 5 supporting reviews"));
-  const all = screen.getByRole("list", { name: "All supporting reviews" });
+  const all = screen.getByRole("list", { name: "Supporting Reviews" });
   const items = within(all).getAllByRole("listitem");
   expect(items).toHaveLength(5);
   answer.citedReviewIds.forEach((id, index) => {
@@ -77,8 +76,7 @@ it("never resolves a foreign-target citation even when that review is supplied",
   });
   render(<ReviewQuestions {...props} />);
   await submitAndWait();
-  fireEvent.click(screen.getByText("View all 6 supporting reviews"));
-  const items = within(screen.getByRole("list", { name: "All supporting reviews" })).getAllByRole(
+  const items = within(screen.getByRole("list", { name: "Supporting Reviews" })).getAllByRole(
     "listitem",
   );
   expect(items[5]).toHaveTextContent("[6] Review not available");
@@ -88,17 +86,16 @@ it("never resolves a foreign-target citation even when that review is supplied",
 it.each([
   ["target", { targetId: "target-b", targetName: "Beta", reviews: [foreign] }],
   ["account", { userId: "user-b", reviews: [] }],
-])("clears an expanded cited set after a %s change", async (_label, change) => {
+])("clears an cited set after a %s change", async (_label, change) => {
   const { rerender } = render(<ReviewQuestions {...props} />);
   await submitAndWait();
-  fireEvent.click(screen.getByText("View all 5 supporting reviews"));
   rerender(<ReviewQuestions {...props} {...change} />);
   expect(screen.queryByText(/View all .* supporting reviews/)).not.toBeInTheDocument();
-  expect(screen.queryByRole("list", { name: "All supporting reviews" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Supporting Reviews" })).not.toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(reviews[4].text);
 });
 
-it("does not restore expanded evidence after a preserved page is hidden and shown", async () => {
+it("does not restore evidence after a preserved page is hidden and shown", async () => {
   const view = (mode: "visible" | "hidden") => (
     <Activity mode={mode}>
       <ReviewQuestions {...props} />
@@ -106,17 +103,15 @@ it("does not restore expanded evidence after a preserved page is hidden and show
   );
   const { rerender } = render(view("visible"));
   await submitAndWait();
-  fireEvent.click(screen.getByText("View all 5 supporting reviews"));
   rerender(view("hidden"));
   rerender(view("visible"));
   expect(screen.queryByText(/View all .* supporting reviews/)).not.toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(reviews[4].text);
 });
 
-it("removes the previous expanded set while a new question is pending and on a non-answer", async () => {
+it("removes the previous cited set while a new question is pending and on a non-answer", async () => {
   const { container } = render(<ReviewQuestions {...props} />);
   await submitAndWait();
-  fireEvent.click(screen.getByText("View all 5 supporting reviews"));
   let resolve!: (value: ReviewAnswer) => void;
   ask.mockReturnValueOnce(new Promise((done) => (resolve = done)));
   fireEvent.click(screen.getByRole("button", { name: "Ask question" }));

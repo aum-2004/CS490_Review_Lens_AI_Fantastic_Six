@@ -209,23 +209,6 @@ function QuestionForm({
           <AlertDescription id={unavailableHelpId}>{unavailableMessage}</AlertDescription>
         </Alert>
       )}
-      <QaHistory
-        key={`${answer?.historyId ?? "saved"}:${historyRevision}`}
-        targetId={targetId}
-        reviews={reviews}
-        currentHistoryId={answer?.historyId}
-        initiallyEmpty={historyRevision > 0 && answer === null}
-        canAsk={reviewsAvailable}
-        actions={
-          HistoryActions ? (
-            <HistoryActions
-              targetId={targetId}
-              disabled={pending || clearPending}
-              runClear={runClear}
-            />
-          ) : null
-        }
-      />
       <div className="flex flex-wrap gap-2">
         {["What stands out?", "What do customers praise?", "What could be improved?"].map(
           (question) => (
@@ -341,6 +324,23 @@ function QuestionForm({
           </>
         )}
       </div>
+      <QaHistory
+        key={`${answer?.historyId ?? "saved"}:${historyRevision}`}
+        targetId={targetId}
+        reviews={reviews}
+        currentHistoryId={answer?.historyId}
+        initiallyEmpty={historyRevision > 0 && answer === null}
+        canAsk={reviewsAvailable}
+        actions={
+          HistoryActions ? (
+            <HistoryActions
+              targetId={targetId}
+              disabled={pending || clearPending}
+              runClear={runClear}
+            />
+          ) : null
+        }
+      />
     </Card>
   );
 }

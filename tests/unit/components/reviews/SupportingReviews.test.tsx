@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { SupportingReviews } from "@/components/reviews/SupportingReviews";
 import type { Citation } from "@/lib/qa/citations";
 
@@ -26,16 +26,12 @@ it("shows every cited review without an expander when the set fits inline", () =
   expect(screen.getByText(/not the complete saved review dataset/)).toBeInTheDocument();
 });
 
-it("offers the entire cited set beyond the inline sample, preserving numbering, text and metadata", () => {
+it("shows the entire cited set once without an expander, preserving numbering, text and metadata", () => {
   const { container } = render(<SupportingReviews citations={citations} />);
-  const preview = screen.getByRole("list", { name: "Supporting Reviews" });
-  expect(within(preview).getAllByRole("listitem")).toHaveLength(3);
-  expect(preview).not.toHaveTextContent("Persisted supporting review 4.");
-  const details = container.querySelector("details")!;
-  expect(details).not.toHaveAttribute("open");
-  fireEvent.click(screen.getByText("View all 6 supporting reviews"));
-  expect(details).toHaveAttribute("open");
-  const all = screen.getByRole("list", { name: "All supporting reviews" });
+  const all = screen.getByRole("list", { name: "Supporting Reviews" });
+  expect(screen.getAllByRole("list")).toHaveLength(1);
+  expect(container.querySelector("details")).toBeNull();
+  expect(screen.queryByText(/View all .* supporting reviews/)).not.toBeInTheDocument();
   const items = within(all).getAllByRole("listitem");
   expect(items).toHaveLength(6);
   citations.forEach((citation, index) => {
@@ -46,8 +42,6 @@ it("offers the entire cited set beyond the inline sample, preserving numbering, 
       citation.review!.reviewDate,
     );
   });
-  fireEvent.click(screen.getByText("View all 6 supporting reviews"));
-  expect(details).not.toHaveAttribute("open");
 });
 
 it("retains unavailable citation slots without inventing review text or dates", () => {
@@ -58,8 +52,7 @@ it("retains unavailable citation slots without inventing review text or dates", 
       )}
     />,
   );
-  fireEvent.click(screen.getByText("View all 6 supporting reviews"));
-  const item = within(screen.getByRole("list", { name: "All supporting reviews" })).getAllByRole(
+  const item = within(screen.getByRole("list", { name: "Supporting Reviews" })).getAllByRole(
     "listitem",
   )[3];
   expect(item).toHaveTextContent("[4] Review not available");
@@ -67,7 +60,7 @@ it("retains unavailable citation slots without inventing review text or dates", 
   expect(item.querySelector("time")).toBeNull();
 });
 
-it("renders expanded review text as inert text and preserves safe line-break formatting", () => {
+it("renders review text as inert text and preserves safe line-break formatting", () => {
   const attack = '<img src=x onerror="window.__s3014=1"><script>alert(1)</script>';
   const { container } = render(
     <SupportingReviews
@@ -78,8 +71,7 @@ it("renders expanded review text as inert text and preserves safe line-break for
       )}
     />,
   );
-  fireEvent.click(screen.getByText("View all 6 supporting reviews"));
-  const all = screen.getByRole("list", { name: "All supporting reviews" });
+  const all = screen.getByRole("list", { name: "Supporting Reviews" });
   expect(all).toHaveTextContent(attack);
   expect(all.textContent).toContain("First\nSecond");
   expect(container.querySelector("img, script, br")).toBeNull();

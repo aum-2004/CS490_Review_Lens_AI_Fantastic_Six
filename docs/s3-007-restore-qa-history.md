@@ -159,6 +159,41 @@ creating conflicts with other branches. Standard `npm run format:check` passes w
 exclusion. The author must commit/push this follow-up for a new CI run; teammate approval is still
 required separately. No push was performed by Codex.
 
+## Latest requested UI
+
+History is below the composer and current answer. A native details/summary displays only each
+saved question until expanded, then its complete response, metadata, and all cited reviews. The
+extra View all supporting reviews control and duplicated inline subset were removed at the user's
+explicit request; this supersedes the earlier three-inline/disclosure convention for this task.
+Citation order, safe text rendering, missing-evidence states, and active-target checks are preserved.
+The target switcher displays names and the active marker without source URLs. No link destination
+or source-card link was changed. The user confirmed save/reload/reopen functionality and no
+unsaved-response warnings; this report does not establish a deployment URL or migration ledger.
+
+CI's reingestion fetch-count failures were reproduced and fixed by isolating history from that
+ingestion-specific fixture. Actual retry routing and its assertions were preserved. The latest
+verification is documented in `docs/pr-144-review-response.md`.
+
+## Workspace memory and dropdown behavior
+
+Workspace returns to the last selected analysis after leaving for My Targets or another protected
+page, within the current tab/account. A server-verified user ID scopes the preference; IDs from
+browser storage are never trusted as authorization or raw URLs. The current owner-scoped sidebar
+list must contain the selected ID. Empty lists route to Create target; unavailable lists and
+stale/foreign preferences safely fall back to My Targets. Backend ownership checks remain required.
+
+The target selector is positioned as a floating overlay with an independently scrollable list.
+Opening it does not change the workspace heading's document position. It closes on Escape or
+outside interaction and retains the compact name-only options. Validation and security cases are
+recorded in `docs/pr-144-review-response.md`, including the user's explicit empty-account behavior.
+
+Final latest verification: 244 focused tests across 14 suites passed, changed-line coverage 99.73%
+(378/379), and the complete final authenticated browser suite passed all 55 tests in 2.1 minutes.
+The full CI-equivalent Jest/coverage run passed 133 suites/2,572 tests before the last navigation
+additions; final navigation changes received the focused and browser coverage above. Build with
+TypeScript, lint, formatting, and diff checks passed. User persistence confirmation is preserved
+in the transcript. No Supabase changes or pushes were performed.
+
 ## Artifacts
 
 - AI conversation and execution record: `ai-transcripts/2026-11-28_melissa_S3-007_codex.md`.

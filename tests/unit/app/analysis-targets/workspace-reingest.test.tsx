@@ -599,3 +599,5 @@ it("treats a baseline row that fails its re-check as unknown, posting nothing", 
   expect(fetchMock).not.toHaveBeenCalled();
   expectSavedReviewsVisible();
 });
+// History has dedicated integration tests; keep this suite's fetch mock scoped to ingestion.
+jest.mock("@/components/reviews/QaHistory", () => ({ QaHistory: () => null }));

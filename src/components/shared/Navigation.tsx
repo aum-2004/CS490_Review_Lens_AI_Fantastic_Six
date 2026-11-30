@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Layers, PanelsTopLeft, Plus, ScanEye } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -9,19 +10,68 @@ import { ThemeToggle } from "./ThemeToggle";
 import type { SavedAnalysisLink } from "./AppShell";
 import { RetryTargetsButton } from "@/components/analysis-targets/RetryTargetsButton";
 
+const LAST_TARGET_EVENT = "reviewlens-last-target-changed";
+const lastTargetKey = (userId: string) => `reviewlens-last-target:${userId}`;
+
+function subscribeToLastTarget(onChange: () => void) {
+  window.addEventListener(LAST_TARGET_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(LAST_TARGET_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function readLastTarget(userId: string): string | null {
+  try {
+    return sessionStorage.getItem(lastTargetKey(userId));
+  } catch {
+    return null;
+  }
+}
+
 export function Navigation({
+  userId,
   email,
   savedAnalyses,
 }: {
+  userId: string;
   email: string | null;
   savedAnalyses: SavedAnalysisLink[] | null;
 }) {
   const pathname = usePathname();
   const workspace = /^\/analysis-targets\/(?!new(?:\/|$))[^/]+/.test(pathname);
+  const rememberedId = useSyncExternalStore(
+    subscribeToLastTarget,
+    () => readLastTarget(userId),
+    () => null,
+  );
+  // Browser storage is a preference, never proof of ownership or a raw navigation URL.
+  const currentId = savedAnalyses?.find(
+    ({ id }) => pathname === `/analysis-targets/${encodeURIComponent(id)}`,
+  )?.id;
+  const selectedId = currentId ?? savedAnalyses?.find(({ id }) => id === rememberedId)?.id;
+  const workspaceHref = selectedId
+    ? `/analysis-targets/${encodeURIComponent(selectedId)}`
+    : savedAnalyses?.length === 0
+      ? "/analysis-targets/new"
+      : "/analysis-targets";
+
+  useEffect(() => {
+    if (!currentId) return;
+    try {
+      const key = lastTargetKey(userId);
+      if (sessionStorage.getItem(key) === currentId) return;
+      sessionStorage.setItem(key, currentId);
+      window.dispatchEvent(new Event(LAST_TARGET_EVENT));
+    } catch {
+      // Blocked storage keeps navigation available with the safe owner-list fallback.
+    }
+  }, [userId, currentId]);
   const links = [
     {
       label: "Workspace",
-      href: workspace ? pathname : "/analysis-targets",
+      href: workspaceHref,
       icon: PanelsTopLeft,
       active: workspace,
     },

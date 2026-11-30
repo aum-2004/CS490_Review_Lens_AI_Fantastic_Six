@@ -96,3 +96,155 @@ Accepted changes: synchronous panel operation guard, unavailable empty-state cop
 browser stubs, scoped selectors, deterministic ingestion fixture configuration, regression tests,
 and review documentation. No backend DELETE or migration was authored. Supabase files remain
 identical to latest main. The final notes are ready for melissa to review, commit, and push.
+
+## Compact history UI and subsequent CI request
+
+User:
+
+> can you put qna history below the question textbox and also shorten the history to just the question, allowing the user to click the text and expand the questions history. also for switching targets can you update it so that it doesnt display the link to the user, it takes up a lot of space.
+>
+> also ihave verified that reloading and reopining the analysis and exchanges are stored
+>
+> questions do not give response wasnt save dwarning
+
+Codex:
+
+> I’ll move saved Q&A history below the question composer, make each saved question expandable, and simplify the target switcher by removing the displayed source links. I’ll also update the review notes with your confirmation that saving, reloading, and reopening work.
+
+The branch was clean at bcc806f. Relevant installed Next.js and UI/UX guidance was read. History
+moved below the composer/current response; each question uses native details/summary. A test-label
+replacement briefly affected a mock property name and was corrected. React Testing Library role
+assertions were then corrected to remove unsupported exact options found by TypeScript. The build
+passed afterward. Ten focused coverage suites passed 164 tests before the supporting-review change.
+
+Codex:
+
+> The history section is now below the composer and current response. Saved entries show only the question until expanded, with answers and supporting reviews inside a keyboard-accessible disclosure. The target switcher now shows names and the active marker without source URLs. I’m checking expansion, navigation, and the mobile layout.
+
+User:
+
+> also for view all supporitng reviews can you remove that and just display the entire response
+
+Codex:
+
+> I’ll also remove the separate “View all supporting reviews” disclosure and show every cited supporting review with the response. Saved history will still start as question-only rows; expanding a question will reveal the full response and its supporting reviews.
+
+All cited reviews now render once in citation order without the extra disclosure or duplicate
+three-review sample. Evidence membership checks, full text/rating/date, safe rendering, and missing
+review slots are preserved. This follows the user's explicit override of the earlier inline-three
+UI convention. Two supporting-review test suites passed all 11 tests after updating assertions.
+
+User reported a failed required CI job: run 46496209441, job 142121685214, PR #144.
+
+Codex:
+
+> I’ll include the CI failure in this pass. I’ll inspect the failed step while finishing the supporting-review change, then validate both fixes together before updating the PR notes.
+
+Approved read-only GitHub API access showed that Unit tests (with coverage) failed; formatting,
+migration checks, lint, and typecheck passed. Raw log download returned 403. Codex asked for the
+failed-test details while reproducing the suite locally.
+
+User supplied:
+
+> Job 142121685214 failed because the workspace-reingest.test.tsx suite did not meet its fetch-call and retry expectations. 17 tests failed while 2,554 passed.
+> The failures indicate the Try again / reingest flow is making unexpected or missing fetch calls. Tests expected a /reingest POST request, retry counts were incorrect after reloads, failed lookups unexpectedly triggered fetch calls, and FIRST collection retries did not follow expected counts. The act and console.warn messages were warnings, not the actual cause. Inspect retry-routing and retry-source state around lines 294–599.
+
+The local run reproduced the extra history GET before the correctly routed reingestion POST.
+QaHistory was isolated in the ingestion-focused fixture, matching the existing workspace fixture.
+Its endpoint, retry-source, and call-count assertions were preserved. All 24 tests in that file
+passed; production ingestion routing was not changed.
+
+Codex:
+
+> The CI details point to the ingestion tests counting the new history GET as an ingestion request. I’ll check that fixture before changing retry logic. The browser check also caught an old target-link matcher that expects a trailing URL, so I’m updating it to match the compact target name.
+
+The first targeted browser run passed five tests and failed one URL-dependent target selector.
+That selector and the matching workspace-unit selector were updated to the exact compact names.
+A full run that had already loaded the old workspace assertion was stopped and restarted with
+the final tests. The history and supporting-review browser tests verify native keyboard toggles,
+default collapsed state, composer order, all cited evidence inline, source-free options, and mobile
+fit. Final targeted browser rerun: six tests passed in 23.9 seconds. Mobile screenshots were
+visually inspected for both expanded history and the complete inline supporting-review response.
+
+Codex:
+
+> I reproduced the CI failures: the extra call was the history GET, followed by the expected reingestion POST. I isolated the history component in that ingestion-focused fixture, preserving its endpoint and retry assertions. All 24 tests in that suite now pass. The full CI-equivalent test-and-coverage run is underway.
+
+> The final browser checks passed: **6 tests** covering history expansion, keyboard controls, target switching, and desktop/mobile layouts. All cited supporting reviews now display inline without a second disclosure. The full test-and-coverage run is still finishing; I also corrected an old workspace selector that depended on the removed URL text.
+
+The final build including TypeScript, lint, formatting, and diff checks passed. Complete final
+test/coverage results are recorded in the PR notes after the run completes. No Supabase files,
+database state, provider calls, pushes, or messages to teammates were changed/performed. User
+persistence confirmation is recorded as their report, with no deployment URL inferred.
+
+## Floating switcher and secure last-workspace requests
+
+User:
+
+> can you make the switch analysis target a drop down that doesnt affect the other workspaces? idont want to see the analysis workspace move down whenever i want to switch targets
+
+The user supplied screenshots illustrating the context header expanding when the list opened.
+
+Codex:
+
+> I’ll make the target list float below its button so opening it doesn’t push the workspace down. I’ll keep the compact names, keyboard navigation, and Escape behavior, and check that the heading stays in place when the dropdown opens.
+
+The list was positioned as an overlay with outside-pointer dismissal and Escape focus restoration.
+The full CI-equivalent coverage run passed 133 suites/2,572 tests in 392.155 seconds after fixing
+the ingestion fixture. The last overlay and Workspace requests came during/after this run.
+
+Codex:
+
+> The full CI-equivalent run passed: **133 suites, 2,572 tests**. The floating dropdown is now implemented, including outside-click dismissal. I’m checking its final build and desktop/mobile layout; that adjustment came after the full run, so I’m validating it separately as well.
+
+User:
+
+> can you make the workspace target go to the last selected target for example if i went to "My Targets" from the tacoria target and i click workspace, i want tacoria to open again. also for swithc active analysis target make it scrollable like the "Saved analyses" on the left rail.
+
+Codex:
+
+> I’ll make the Workspace link return to the last analysis you selected when you leave for My Targets. I’ll also give the dropdown’s target list its own scrollbar, while keeping it floating over the workspace.
+
+User:
+
+> for workspace link please remember security requirements. also if its a new user with no targets redirect to create a target
+
+Codex:
+
+> I’ll treat the remembered target as an untrusted preference. Workspace will only use it if it appears in the current account’s verified target list; the backend will still enforce ownership. For a confirmed empty list, Workspace will open Create target. If the list failed to load, it will go to My Targets so the user can retry.
+
+Navigation receives the verified userId from AppShell. It remembers only the target ID in
+account-scoped sessionStorage, checks current owner-list membership before generating an internal
+URL, and rejects foreign/deleted/poisoned values. The preference is not an authorization mechanism.
+Blocked storage falls back safely; empty lists open creation and failed list loads stay retryable.
+Tests cover account changes, hostile URL values, foreign current routes, missing targets, blocked
+reads/writes, real foreign API denial, and reload. New browser fixtures exercise a twelve-target
+scrollable overlay without moving the workspace on desktop/mobile; targets exist only locally.
+
+An extended history browser test timed out because it tried to click the summary heading covered
+by the intended overlay. Trace inspection identified pointer interception. The click was changed
+to the noninteractive Saved analyses heading outside the overlay; the temporary longer timeout
+was removed. This was a test interaction correction, not a forced click or hidden UI failure.
+
+Codex:
+
+> Workspace now remembers the last owned selection for the current account and browser session. The security tests pass for account changes, poisoned or stale IDs, empty lists, failed loads, and blocked storage. A confirmed empty list routes to Create target. The floating dropdown now has an independently scrollable target list.
+
+> The new Workspace security tests pass. The expanded browser checks found a timeout in the history-and-layout scenario; I’m checking the recorded trace to identify the failing interaction. I won’t treat the longer timeout alone as a fix.
+
+> The trace showed that the test was trying to click the Review summary heading while the dropdown intentionally covered it. I corrected the dismissal check to click outside the overlay and removed the longer timeout. The history/layout test now passes; the account-isolation, new-user, and dropdown-scrolling browser checks also passed.
+
+> The latest checks pass: **244 tests across 14 suites** and **99.73% changed-line coverage**. The targeted browser tests also pass, including account isolation, poisoned storage, empty-account creation, and dropdown scrolling without layout movement. I’m finishing the complete authenticated browser suite with the new Workspace behavior.
+
+Final latest validation: 244 focused tests, 99.73% changed lines (378/379), final production build
+including TypeScript, lint, formatting, and diff checks passed. The final complete authenticated
+Playwright run passed all 55 tests, none skipped, in 2.1 minutes. Its local-fixture screenshots were
+visually inspected. The earlier full Jest/coverage run predates the last navigation additions;
+the full Jest suite was not repeated after them. The final focused and browser suites cover them.
+
+Codex:
+
+> The final complete authenticated browser run passed: **55 tests, 0 failures**. It includes the new empty-account creation route, remembered Workspace selection, cross-account rejection, and scrollable dropdown with no layout shift. I’m updating the PR description and transcript with the final results; nothing has been pushed.
+
+Updated PR description and review response are saved for melissa. No Supabase files, hosted data,
+authentication rules, paid providers, GitHub messages, or pushes were changed/invoked by Codex.

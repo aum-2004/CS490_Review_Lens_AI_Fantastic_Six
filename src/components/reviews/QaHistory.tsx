@@ -101,13 +101,13 @@ export function QaHistory({
         <p className="text-sm text-muted-foreground">
           <MessageSquare aria-hidden="true" className="mb-2 size-5" />
           {canAsk
-            ? "No saved Q&A yet. Ask a question below to start this analysis's history."
+            ? "No saved Q&A yet. Ask a question above to start this analysis's history."
             : "No saved Q&A history for this analysis."}
         </p>
       ) : visibleExchanges.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Your latest saved response is shown below.</p>
+        <p className="text-sm text-muted-foreground">Your latest saved response is shown above.</p>
       ) : (
-        <ol aria-label="Saved Q&A exchanges" className="space-y-4">
+        <ol aria-label="Saved Q&A exchanges" className="space-y-2">
           {visibleExchanges.map((exchange) => {
             const view = buildCitationView(
               targetId,
@@ -116,24 +116,28 @@ export function QaHistory({
               reviews,
             );
             return (
-              <li key={exchange.id} className="space-y-3 border-l-2 border-primary pl-4">
-                <p className="max-w-prose whitespace-pre-wrap break-words font-medium">
-                  Question: {exchange.question}
-                </p>
-                <time dateTime={exchange.createdAt} className="text-xs text-muted-foreground">
-                  {new Date(exchange.createdAt).toLocaleString()}
-                </time>
-                <p className="text-sm text-muted-foreground">
-                  {exchange.outcome === "answered"
-                    ? "ReviewLens response"
-                    : exchange.outcome === "insufficient_evidence"
-                      ? "Insufficient review evidence"
-                      : "Outside the active reviews"}
-                </p>
-                <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
-                {exchange.outcome === "answered" && (
-                  <SupportingReviews citations={view.citations} />
-                )}
+              <li key={exchange.id} className="border-l-2 border-primary pl-4">
+                <details>
+                  <summary className="min-h-10 cursor-pointer rounded-sm py-2 text-sm font-medium text-primary break-words focus-visible:outline-2 focus-visible:outline-ring">
+                    {exchange.question}
+                  </summary>
+                  <div className="space-y-3 pb-3">
+                    <time dateTime={exchange.createdAt} className="text-xs text-muted-foreground">
+                      {new Date(exchange.createdAt).toLocaleString()}
+                    </time>
+                    <p className="text-sm text-muted-foreground">
+                      {exchange.outcome === "answered"
+                        ? "ReviewLens response"
+                        : exchange.outcome === "insufficient_evidence"
+                          ? "Insufficient review evidence"
+                          : "Outside the active reviews"}
+                    </p>
+                    <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
+                    {exchange.outcome === "answered" && (
+                      <SupportingReviews citations={view.citations} />
+                    )}
+                  </div>
+                </details>
               </li>
             );
           })}
