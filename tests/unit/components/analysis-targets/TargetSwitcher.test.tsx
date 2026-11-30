@@ -28,14 +28,14 @@ it("expands owned navigation, marks the active target once and closes after sele
     "aria-current",
     "page",
   );
-  const cafe = screen.getByRole("link", { name: /^Cafe / });
+  const cafe = screen.getByRole("link", { name: "Cafe" });
   expect(cafe).toHaveAttribute("href", "/analysis-targets/b");
   expect(cafe).not.toHaveAttribute("aria-current");
   fireEvent.click(cafe);
   expect(button).toHaveAttribute("aria-expanded", "false");
 });
 
-it("distinguishes duplicate names by source and treats target text as untrusted text", () => {
+it("shows compact target names without source URLs and treats names as untrusted text", () => {
   const duplicate = {
     id: "b",
     name: "Bakery",
@@ -48,14 +48,18 @@ it("distinguishes duplicate names by source and treats target text as untrusted 
   };
   render(<TargetSwitcher activeTarget={activeTarget} targets={[duplicate, untrusted]} />);
   fireEvent.click(screen.getByRole("button", { name: /^Switch target:/ }));
-  expect(
-    screen.getByRole("link", { name: `Bakery (active) ${activeTarget.sourceUrl}` }),
-  ).toHaveAttribute("href", "/analysis-targets/a");
-  expect(screen.getByRole("link", { name: `Bakery ${duplicate.sourceUrl}` })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Bakery (active)" })).toHaveAttribute(
+    "href",
+    "/analysis-targets/a",
+  );
+  expect(screen.getByRole("link", { name: "Bakery" })).toHaveAttribute(
     "href",
     "/analysis-targets/b",
   );
-  const unsafeText = screen.getByRole("link", { name: `${untrusted.name} ${untrusted.sourceUrl}` });
+  const unsafeText = screen.getByRole("link", { name: untrusted.name });
+  expect(screen.queryByText(activeTarget.sourceUrl)).not.toBeInTheDocument();
+  expect(screen.queryByText(duplicate.sourceUrl)).not.toBeInTheDocument();
+  expect(screen.queryByText(untrusted.sourceUrl)).not.toBeInTheDocument();
   expect(unsafeText).toHaveAttribute("href", "/analysis-targets/c");
   expect(document.querySelector("img")).toBeNull();
   expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
@@ -74,6 +78,17 @@ it("closes with Escape and restores focus to the disclosure button", () => {
   fireEvent.keyDown(link, { key: "Escape" });
   expect(button).toHaveAttribute("aria-expanded", "false");
   expect(button).toHaveFocus();
+});
+
+it("dismisses the floating list when the user clicks outside it", () => {
+  render(<TargetSwitcher activeTarget={activeTarget} targets={[]} />);
+  const button = screen.getByRole("button", { name: /^Switch target:/ });
+  fireEvent.click(button);
+  fireEvent.pointerDown(screen.getByRole("navigation"));
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  fireEvent.pointerDown(document.body);
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
 });
 
 it("explains when no other target is available and provides the complete list", () => {

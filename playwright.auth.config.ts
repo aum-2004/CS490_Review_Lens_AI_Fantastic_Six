@@ -31,6 +31,8 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "dummy-publishable-key",
         NEXT_TELEMETRY_DISABLED: "1",
         QA_ENABLED: "false",
+        // Keep inherited local provider settings out of deterministic browser tests.
+        INGESTION_ENABLED: "false",
       },
     },
   ],

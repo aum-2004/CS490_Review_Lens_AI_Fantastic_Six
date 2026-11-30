@@ -36,14 +36,22 @@ test("confirms owned deletion, retries failure, denies other users and removes t
   await login(page, "deletion-fixture@example.com");
   await page.goto(`/analysis-targets/${target}`);
   await expect(page.getByRole("heading", { name: "Deletion fixture", level: 1 })).toBeVisible();
-  await expect(page.getByText("Saved review for Deletion fixture", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Deletion fixture", { exact: true }),
+  ).toBeVisible();
   // Reconciliation with S3-002 must preserve PATCH and DELETE on the same owned target.
   await page.getByRole("button", { name: "Rename analysis", exact: true }).click();
   const rename = page.getByRole("form", { name: "Rename analysis" });
   await rename.getByRole("textbox", { name: /Analysis name/ }).fill("Renamed deletion fixture");
   await rename.getByRole("button", { name: "Save name", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Renamed deletion fixture");
-  await expect(page.getByText("Saved review for Deletion fixture", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Deletion fixture", { exact: true }),
+  ).toBeVisible();
   const other = await browser.newContext();
   try {
     const b = await other.newPage();
