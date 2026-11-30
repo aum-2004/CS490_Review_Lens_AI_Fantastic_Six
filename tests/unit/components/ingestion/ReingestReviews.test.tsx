@@ -108,7 +108,7 @@ it("describes the current dataset as the deduplicated union of reviews collected
   expect(region).toHaveTextContent("New reviews it added3 reviews");
   const button = within(region).getByRole("button", { name: "Refresh reviews" });
   expect(button).toBeEnabled();
-  expect(button).toHaveAccessibleDescription(/merges them in/);
+  expect(button).toHaveAccessibleDescription(/fetches another batch of reviews and merges it in/);
 });
 
 it("is a native, keyboard-focusable button", () => {

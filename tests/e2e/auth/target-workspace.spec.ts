@@ -103,7 +103,7 @@ test("shows provider-resolved URL identity without claiming an independent match
     // S3-009: a collected target can be refreshed; with collection disabled the panel says why not.
     await expect(
       page.getByText(
-        "Reviews have been collected for this target. Collecting newer reviews is unavailable right now; the reason is shown below.",
+        "Reviews have been collected for this target. Fetching another batch of reviews is unavailable right now; the reason is shown below.",
         { exact: true },
       ),
     ).toBeVisible();

@@ -156,9 +156,10 @@ export function ReingestReviews({
         It is the deduplicated union of every review collected for {targetName} so far.
       </p>
       <p id={helpId} className="max-w-prose text-sm text-muted-foreground">
-        Refreshing fetches newer reviews and merges them in. Reviews already collected stay in the
-        dataset even when a later response doesn&apos;t include them, and a refresh that fails
-        changes nothing.
+        Refreshing fetches another batch of reviews and merges it in. Reviews it returns that are
+        already in the dataset are not added twice. Reviews already collected stay in the dataset
+        even when a later response doesn&apos;t include them, and a refresh that fails changes
+        nothing.
       </p>
       {baseline ? (
         <dl className="grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">

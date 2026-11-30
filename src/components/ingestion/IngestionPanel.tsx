@@ -242,8 +242,8 @@ export function IngestionPanel({
       {summary?.state === "succeeded" && (
         <p className="max-w-prose text-sm text-muted-foreground">
           {unavailableReason
-            ? "Reviews have been collected for this target. Collecting newer reviews is unavailable right now; the reason is shown below."
-            : "Reviews have been collected for this target. To collect newer reviews, use Refresh reviews. New reviews are merged into this dataset and reviews already collected are kept."}
+            ? "Reviews have been collected for this target. Fetching another batch of reviews is unavailable right now; the reason is shown below."
+            : "Reviews have been collected for this target. To fetch another batch of reviews, use Refresh reviews. Reviews not yet in this dataset are added, and reviews already collected are kept."}
         </p>
       )}
       {retryUnknown && !held && !pending && (

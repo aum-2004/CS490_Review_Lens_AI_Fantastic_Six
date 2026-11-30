@@ -185,11 +185,18 @@ which stays in the Ingestion panel.
 The Ingestion panel's copy for a collected target (replacing "Further collection is
 unavailable."):
 
-- collection available: "Reviews have been collected for this target. To collect newer reviews,
-  use Refresh reviews. New reviews are merged into this dataset and reviews already collected are
-  kept."
-- collection unavailable: "Reviews have been collected for this target. Collecting newer reviews
-  is unavailable right now; the reason is shown below."
+- collection available: "Reviews have been collected for this target. To fetch another batch of
+  reviews, use Refresh reviews. Reviews not yet in this dataset are added, and reviews already
+  collected are kept."
+- collection unavailable: "Reviews have been collected for this target. Fetching another batch of
+  reviews is unavailable right now; the reason is shown below."
+
+A refresh fetches another batch of reviews, not only newer ones: the provider may return reviews
+already in the dataset, which are matched and not added twice (S3-011), so the dataset stays the
+deduplicated union of every review collected so far. The refresh card says the same: "Refreshing
+fetches another batch of reviews and merges it in. Reviews it returns that are already in the
+dataset are not added twice."
+
 - after a failed refresh: "This was a refresh of reviews already collected for this target. They
   are unchanged and still available. Try again starts a new refresh." (the last sentence is
   omitted during a billing hold).
@@ -249,6 +256,74 @@ Ingestion panel then polls a running attempt).
   stale-response checks and abort fails the panel's late-response tests; mapping `unknown` back to
   `initial` fails the both-lookups-failed tests; making "Check again" post, or re-enabling "Try
   again" while `unknown`, fails the unknown-state tests.
+
+## Deployment
+
+S3-009 adds two migrations. Both must be in the coordinated push, in version order:
+
+| Version          | File                                                         | What it does                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261127120000` | `20261127120000_reingest_existing_analysis.sql`              | Adds `ingestion_attempts.attempt_kind`, the last-success index, and `reserve_reingestion_attempt` (service_role only).                                                                 |
+| `20261128190000` | `20261128190000_reingest_budget_excludes_save_as_copies.sql` | Replaces `reserve_reingestion_attempt` so Save As copy rows don't use the refresh budget. Needs `is_save_as_copy` from `20261128180000_save_analysis_as.sql` (#140) and runs after it. |
+
+**Ordering.** `20261128190000` must run after `20261127120000`, which creates the function and the
+column, and after `20261128180000` (#140), which adds `is_save_as_copy`. Version order already
+gives this. `20261127120000` is **out of order**: it is older than versions the shared project
+already records (for example `20261127212801`), so a plain push refuses it and the push needs
+`--include-all`, exactly as in `docs/s3-006-persist-qa-history.md` and `docs/s3-003-save-as.md`.
+
+**Before the UI.** Both functions are service-role only, so apply the migrations **before** an app
+build with the Refresh reviews control reaches users. Until they are applied, the app fails safely:
+
+- Without `20261127120000`, the refresh reservation RPC doesn't exist. `POST .../reingest` returns
+  `500 REINGEST_START_FAILED` **before** any provider request, so nothing is charged. The
+  `attempt_kind` read fails, and the retry classification falls back to the baseline, or to
+  `unknown`, which keeps "Try again" disabled. The workspace still loads, and saved reviews stay
+  browsable.
+- With `20261127120000` but without `20261128190000`, refreshes work, but Save As copies still
+  count toward the budget, so a refresh can be refused with `429 INGESTION_START_LIMIT` too early. It
+  never allows more than five paid starts.
+
+**PostgreSQL 17.** The shared Supabase project runs PostgreSQL 17. Both migrations and every
+database test passed on PostgreSQL 17.12 in CI run #330 (`a3ab0df`, Database tests job), and on
+PostgreSQL 15 locally.
+
+### Pending versions (as last documented on 2026-11-28; not re-checked since)
+
+`docs/s3-003-save-as.md` ("Remote state (2026-11-28, after the first push)") lists these as not yet
+applied on the shared project, including both S3-009 migrations:
+
+| Version          | Name                                        | From                |
+| ---------------- | ------------------------------------------- | ------------------- |
+| `20261126120000` | `prevent_duplicate_reviews`                 | #135, fixed by #141 |
+| `20261127120000` | `reingest_existing_analysis`                | #137 S3-009         |
+| `20261128060000` | `restrict_detached_audit_ticket_references` | #134 S3-005         |
+| `20261128120000` | `persist_review_qa_history`                 | #138 S3-006         |
+| `20261128180000` | `save_analysis_as`                          | #140 S3-003         |
+| `20261128190000` | `reingest_budget_excludes_save_as_copies`   | #137 S3-009         |
+
+The remote may have changed since. Re-run `supabase migration list --remote` immediately before
+deploying, and treat that output, not this table, as the current state.
+
+### Steps (the team's coordinated procedure)
+
+1. On an up-to-date `main` with #137 merged, in the linked checkout: `npm run check:migrations`.
+2. `supabase migration list --remote`. The local-only rows must be exactly the pending versions
+   above, minus any the team has applied since. **Stop and review if anything else appears or a
+   version is missing.**
+3. `supabase db push --remote --dry-run --include-all`. Confirm it lists exactly those versions in
+   version order, with `20261127120000` before `20261128190000`. Post the output in the team channel
+   before continuing.
+4. `supabase db push --remote --include-all`, then `supabase migration list --remote` again and
+   confirm every local version is recorded.
+5. Read-only checks: `attempt_kind` exists on `ingestion_attempts`, and
+   `pg_get_functiondef('public.reserve_reingestion_attempt(uuid, uuid)'::regprocedure)` contains
+   `is_save_as_copy`.
+6. Only then deploy the app build with Refresh reviews. A live refresh is a paid provider call, so
+   any hosted acceptance run needs the team's explicit approval.
+
+Never run `supabase migration repair` for a version that has not actually run: repair marks a
+version as applied without executing it.
 
 ## Known limitations
 

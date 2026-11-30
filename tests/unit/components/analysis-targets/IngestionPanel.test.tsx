@@ -117,7 +117,7 @@ it("blocks another submission after success and explains why", async () => {
   // S3-009: collection after a success happens through Refresh reviews, never this button.
   expect(
     screen.getByText(
-      "Reviews have been collected for this target. To collect newer reviews, use Refresh reviews. New reviews are merged into this dataset and reviews already collected are kept.",
+      "Reviews have been collected for this target. To fetch another batch of reviews, use Refresh reviews. Reviews not yet in this dataset are added, and reviews already collected are kept.",
     ),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Further collection is unavailable/)).not.toBeInTheDocument();
@@ -390,11 +390,11 @@ it("does not promise a retry for a refresh held for reconciliation", () => {
   expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
 });
 
-it("says why newer reviews can't be collected while collection is unavailable", () => {
+it("says why another batch of reviews can't be fetched while collection is unavailable", () => {
   render(refreshWorkspace(succeeded, "initial", "Storage permission is pending."));
   expect(
     screen.getByText(
-      "Reviews have been collected for this target. Collecting newer reviews is unavailable right now; the reason is shown below.",
+      "Reviews have been collected for this target. Fetching another batch of reviews is unavailable right now; the reason is shown below.",
     ),
   ).toBeInTheDocument();
   expect(screen.getByText("Storage permission is pending.")).toBeInTheDocument();
