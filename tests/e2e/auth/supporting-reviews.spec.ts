@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test } from "@playwright/test";
 
 const targetId = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
@@ -10,7 +11,7 @@ test("explores the complete cited subset with keyboard controls on desktop and m
   page,
 }) => {
   test.setTimeout(60_000);
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       json: {
         success: true,

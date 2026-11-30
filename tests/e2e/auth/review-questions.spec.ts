@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 
 const bakery = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
@@ -68,7 +69,7 @@ test("asks from the active workspace, shows processing and resets after switchin
     release = done;
   });
   const bodies: unknown[] = [];
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     bodies.push(route.request().postDataJSON());
     await gate;
     await route.fulfill({
@@ -112,7 +113,7 @@ test("asks from the active workspace, shows processing and resets after switchin
 
 test("retains failed questions, allows retry and fits a 375px viewport", async ({ page }) => {
   let calls = 0;
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     calls++;
     await route.fulfill(
       calls === 1
@@ -161,7 +162,7 @@ test("the actual questions route fails safely with paid calls disabled", async (
 });
 
 test("explains the account quota and preserves the question", async ({ page }) => {
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       status: 429,
       headers: { "Retry-After": "86400" },

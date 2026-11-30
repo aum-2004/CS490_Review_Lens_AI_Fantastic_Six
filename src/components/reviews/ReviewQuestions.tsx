@@ -43,8 +43,8 @@ type Props = {
 export type HistoryActionControls = {
   targetId: string;
   disabled: boolean;
-  /** Call only after the active target's DELETE request succeeds. */
-  onCleared: () => void;
+  /** Run DELETE inside this guard, before sending it. False means busy or no longer active. */
+  runClear: (deleteHistory: (signal: AbortSignal) => Promise<unknown>) => Promise<boolean>;
 };
 
 const outcomeLabels = {
@@ -81,7 +81,10 @@ function QuestionForm({
     ? `${questionHelpId} ${questionKeyboardHelpId}`
     : `${questionHelpId} ${questionKeyboardHelpId} ${unavailableHelpId}`;
   const request = useRef<AbortController | null>(null);
+  const clearRequest = useRef<AbortController | null>(null);
+  const active = useRef(false);
   const [pending, setPending] = useState(false);
+  const [clearPending, setClearPending] = useState(false);
   const [answer, setAnswer] = useState<ReviewAnswer | null>(null);
   const [answeredQuestion, setAnsweredQuestion] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -100,16 +103,37 @@ function QuestionForm({
       : null;
 
   const { reset } = form;
-  const handleHistoryCleared = () => {
-    // The clear action must not race an answer still being generated for this analysis.
-    if (request.current) return;
-    setAnswer(null);
-    setAnsweredQuestion("");
-    setError(null);
-    setHistoryRevision((revision) => revision + 1);
+  const runClear = async (deleteHistory: (signal: AbortSignal) => Promise<unknown>) => {
+    // Acquire synchronously before DELETE starts, including before React renders disabled controls.
+    if (!active.current || request.current || clearRequest.current) return false;
+    const controller = new AbortController();
+    clearRequest.current = controller;
+    setClearPending(true);
+    try {
+      await deleteHistory(controller.signal);
+      if (clearRequest.current !== controller || controller.signal.aborted) return false;
+      setAnswer(null);
+      setAnsweredQuestion("");
+      setError(null);
+      setHistoryRevision((revision) => revision + 1);
+      return true;
+    } catch (cause) {
+      if (clearRequest.current !== controller || controller.signal.aborted) return false;
+      throw cause; // S3-008 owns safe DELETE error presentation; preserve history on failure.
+    } finally {
+      if (clearRequest.current === controller) {
+        clearRequest.current = null;
+        setClearPending(false);
+      }
+    }
   };
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      clearRequest.current?.abort();
+      clearRequest.current = null;
+      setClearPending(false);
       request.current?.abort();
       request.current = null;
       // Activity preserves hidden pages; clear all transient Q&A state before restoration.
@@ -118,12 +142,11 @@ function QuestionForm({
       setError(null);
       setPending(false);
       reset({ question: "" });
-    },
-    [reset],
-  );
+    };
+  }, [reset]);
 
   const submit = async ({ question }: { question: string }) => {
-    if (request.current || !reviewsAvailable) return;
+    if (!active.current || request.current || clearRequest.current || !reviewsAvailable) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -192,12 +215,13 @@ function QuestionForm({
         reviews={reviews}
         currentHistoryId={answer?.historyId}
         initiallyEmpty={historyRevision > 0 && answer === null}
+        canAsk={reviewsAvailable}
         actions={
           HistoryActions ? (
             <HistoryActions
               targetId={targetId}
-              disabled={pending}
-              onCleared={handleHistoryCleared}
+              disabled={pending || clearPending}
+              runClear={runClear}
             />
           ) : null
         }
@@ -208,7 +232,7 @@ function QuestionForm({
             <Button
               key={question}
               variant="outline"
-              disabled={!reviewsAvailable || pending}
+              disabled={!reviewsAvailable || pending || clearPending}
               onClick={() => {
                 form.setValue("question", question, { shouldValidate: true });
                 form.setFocus("question");
@@ -224,7 +248,7 @@ function QuestionForm({
           className="space-y-4"
           noValidate
           onSubmit={(event) => void form.handleSubmit(submit)(event)}
-          aria-busy={pending}
+          aria-busy={pending || clearPending}
         >
           <p className="text-sm text-muted-foreground">* Required</p>
           <FormField
@@ -240,13 +264,14 @@ function QuestionForm({
                     {...field}
                     aria-required="true"
                     disabled={!reviewsAvailable}
-                    readOnly={pending}
+                    readOnly={pending || clearPending}
                     placeholder="What do reviewers like about this business?"
                     onKeyDown={(event) => {
                       if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
                         return;
                       event.preventDefault();
-                      if (reviewsAvailable && !pending) event.currentTarget.form?.requestSubmit();
+                      if (reviewsAvailable && !pending && !clearPending)
+                        event.currentTarget.form?.requestSubmit();
                     }}
                   />
                 </FormControl>
@@ -257,6 +282,11 @@ function QuestionForm({
           <p id={questionKeyboardHelpId} className="text-xs text-muted-foreground">
             Enter to ask. Shift+Enter for a new line.
           </p>
+          {clearPending && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Clearing Q&amp;A history. Please wait before asking another question.
+            </p>
+          )}
           {error && (
             <Alert variant="destructive">
               <CircleAlert aria-hidden="true" />
@@ -268,7 +298,7 @@ function QuestionForm({
             <Button
               type="submit"
               className="w-40"
-              disabled={!reviewsAvailable || pending}
+              disabled={!reviewsAvailable || pending || clearPending}
               aria-describedby={reviewsAvailable ? undefined : unavailableHelpId}
             >
               {pending ? (

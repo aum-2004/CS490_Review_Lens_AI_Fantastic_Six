@@ -18,6 +18,7 @@ type Props = {
   actions?: ReactNode;
   /** A confirmed clear can show empty immediately while verifying with a fresh GET. */
   initiallyEmpty?: boolean;
+  canAsk?: boolean;
 };
 
 export function QaHistory({
@@ -26,6 +27,7 @@ export function QaHistory({
   currentHistoryId,
   actions,
   initiallyEmpty = false,
+  canAsk = true,
 }: Props) {
   const { replace } = useRouter();
   const [exchanges, setExchanges] = useState<SavedQaExchange[]>([]);
@@ -98,7 +100,9 @@ export function QaHistory({
       ) : exchanges.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           <MessageSquare aria-hidden="true" className="mb-2 size-5" />
-          No saved Q&amp;A yet. Ask a question below to start this analysis&apos;s history.
+          {canAsk
+            ? "No saved Q&A yet. Ask a question below to start this analysis's history."
+            : "No saved Q&A history for this analysis."}
         </p>
       ) : visibleExchanges.length === 0 ? (
         <p className="text-sm text-muted-foreground">Your latest saved response is shown below.</p>

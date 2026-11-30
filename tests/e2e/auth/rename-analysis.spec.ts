@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, email: string) {
@@ -15,7 +16,7 @@ test("renames on mobile and desktop, persists after reload, and preserves source
   page,
   context,
 }) => {
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       json: {
         success: true,
@@ -72,7 +73,10 @@ test("renames on mobile and desktop, persists after reload, and preserves source
   await expect(page.getByRole("form", { name: "Rename analysis" }).getByRole("alert")).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("form", { name: "Rename analysis" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A coffee shop");
   await page.getByRole("button", { name: "Rename analysis" }).click();
   const newName = "Melissa's café \u2764\ufe0f'); DROP TABLE reviews;--";

@@ -80,7 +80,7 @@ shutdown; the approved final production run exited normally. Full coverage runs 
 while diagnosing buffered output; the completed full Jest run and focused coverage gate above are
 the validation evidence, rather than a claim that a full-suite coverage run completed.
 
-## Connected environment follow-up
+## Connected environment follow-up (November 28, historical)
 
 After the user reported the history-unavailable alert, a read-only, zero-row request using the
 configured public Supabase client returned HTTP 404 / `PGRST205`: the `review_qa_exchanges` table
@@ -90,6 +90,10 @@ database prerequisite is not available in the connected environment. The existin
 change was made during diagnosis. Applying that existing migration requires user authorization;
 it does not require creating another migration file. Fixture-based validation above remains valid
 but does not establish that the connected database has deployed S3-006.
+
+This missing-table result was superseded on November 30: the table is now present and a zero-row
+anonymous request receives the expected table permission denial. See `docs/pr-144-review-response.md`
+for the precise scope of that read-only verification.
 
 ## S3-008 integration contract
 
@@ -107,15 +111,27 @@ implementation added by S3-007. It receives the exported `HistoryActionControls`
 
 - `targetId`: the active analysis for its DELETE request.
 - `disabled`: true while an answer is pending; honor this to avoid a clear/generation race.
-- `onCleared`: call only after DELETE succeeds. Never call on failure or cancellation.
+- `runClear(deleteHistory)`: call before DELETE starts. It takes a callback accepting an AbortSignal,
+  locks out question submission synchronously, invokes the callback, and clears the display only on
+  success. It returns false if busy or stale, true on active success, and rejects on active failure.
 
-The callback immediately removes saved exchanges and the current answer, preserves the question
-draft, aborts pre-clear loads, and verifies with a fresh unchanged GET. Its pending-request guard
-also protects against stale callbacks. A previous target's callback cannot clear the new target.
+This replaces the original success-only `onCleared` contract, which could not prevent a question
+from starting while DELETE was already pending. The operation guard covers both directions,
+duplicate DELETEs, failure recovery, and Activity/navigation cleanup. Use it as follows in the
+separate button's event handler and render DELETE errors safely there:
+
+```tsx
+await runClear((signal) => deleteHistory(targetId, signal));
+```
+
+Do not start DELETE outside `runClear` or simply await a DELETE promise created earlier. On active
+success it removes saved/current responses, preserves the draft, and verifies with a fresh GET.
+This coordinates operations within the mounted panel; S3-008 remains responsible for its backend
+authorization, database semantics, and any concurrency outside this UI.
 
 Keep the component prop inside a client component: do not pass a component/function from the
 server workspace across the client boundary. Alternatively, wire the separate button directly
-into `QaHistory.actions` inside `QuestionForm`, using `handleHistoryCleared` and `pending` there.
+into `QaHistory.actions` inside `QuestionForm`, using `runClear` and `pending || clearPending` there.
 
 S3-007 adds no clear button, DELETE endpoint, Supabase file, or database write. The user will push
 the branch. Four new regression tests cover clear success, late GETs, pending answers, and old
@@ -126,7 +142,8 @@ Final S3-008 coordination validation: **9 suites / 155 tests passed**, changed-c
 and diff checks passed. The earlier 125-suite/2,340-test run and production browser run predate
 this integration slot; they were not repeated. The new callback and its race protections were
 reviewed against active-target and account boundaries. No unresolved findings remain in this
-follow-up. The connected database prerequisite described above remains unapplied.
+follow-up. That earlier missing-table result was superseded by the November 30 check documented
+in `docs/pr-144-review-response.md`.
 
 ## CI formatting follow-up
 
@@ -148,3 +165,6 @@ required separately. No push was performed by Codex.
 - PR description: `docs/pr-s3-007.md`.
 - Production browser test: `tests/e2e/auth/qa-history.spec.ts`.
 - Browser screenshot (generated, ignored): `test-results/s3-007-history-mobile.png`.
+- Latest integrated reviewer verification: `docs/pr-144-review-response.md` — 52 authenticated
+  browser tests passed; guarded pending-DELETE contract, updated copy, 159 focused tests, and
+  99.66% changed-line coverage. This supersedes earlier browser counts and integration API notes.

@@ -37,9 +37,9 @@ beforeEach(() => {
   load.mockResolvedValue([]);
 });
 
-// Stand-in for S3-008's separate component; calling onCleared represents a successful DELETE.
-const historyAction = ({ disabled, onCleared }: HistoryActionControls) => (
-  <Button variant="outline" disabled={disabled} onClick={onCleared}>
+// Stand-in for S3-008's separate component; runClear wraps a successful DELETE.
+const historyAction = ({ disabled, runClear }: HistoryActionControls) => (
+  <Button variant="outline" disabled={disabled} onClick={() => void runClear(async () => {})}>
     Clear history
   </Button>
 );
@@ -65,7 +65,7 @@ it("empties saved history and the current answer after a confirmed clear, preser
     target: { value: "Next draft" },
   });
   load.mockResolvedValue([]);
-  fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clear history" })));
   expect(screen.queryByText("Current response")).not.toBeInTheDocument();
   expect(screen.queryByText("Question: Bakery bread?")).not.toBeInTheDocument();
   expect(screen.getByText(/No saved Q&A yet/)).toBeVisible();
@@ -83,7 +83,7 @@ it("discards a pre-clear GET that resolves after clearing", async () => {
   );
   render(<ReviewQuestions {...props} historyActions={historyAction} />);
   const signal = load.mock.calls[0][1];
-  fireEvent.click(screen.getByRole("button", { name: "Clear history" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Clear history" })));
   expect(signal.aborted).toBe(true);
   expect(screen.getByText(/No saved Q&A yet/)).toBeVisible();
   await act(async () => resolve([row("Deleted question?")]));
@@ -116,7 +116,7 @@ it("disables clearing during answer generation and guards the success callback",
   });
   fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Clear history" })).toBeDisabled());
-  await act(async () => controls.onCleared());
+  await act(async () => controls.runClear(async () => {}));
   expect(screen.getByText("Question: Bakery bread?")).toBeVisible();
   await act(async () =>
     finish({
@@ -138,13 +138,148 @@ it("does not clear a new target through a previous target's callback", async () 
   };
   const view = render(<ReviewQuestions {...props} historyActions={renderActions} />);
   await screen.findByText("Question: Bakery bread?");
-  const oldCallback = controls.onCleared;
+  const oldCallback = controls.runClear;
   load.mockResolvedValue([row("Cafe espresso?")]);
   view.rerender(<ReviewQuestions {...props} targetId="target-b" historyActions={renderActions} />);
   await screen.findByText("Question: Cafe espresso?");
-  await act(async () => oldCallback());
+  await act(async () => oldCallback(async () => {}));
   expect(screen.getByText("Question: Cafe espresso?")).toBeVisible();
   expect(controls.targetId).toBe("target-b");
+});
+
+it("blocks submissions and duplicate clears before a pending DELETE settles, then allows asking", async () => {
+  let controls!: HistoryActionControls;
+  let finish!: () => void;
+  const deletion = jest.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = render(
+    <ReviewQuestions
+      {...props}
+      historyActions={(value) => {
+        controls = value;
+        return historyAction(value);
+      }}
+    />,
+  );
+  await screen.findByText(/No saved Q&A yet/);
+  fireEvent.change(screen.getByRole("textbox", { name: /Question/ }), {
+    target: { value: "After deletion?" },
+  });
+  let clearing!: Promise<boolean>;
+  await act(async () => {
+    clearing = controls.runClear(deletion);
+    fireEvent.submit(view.container.querySelector("form")!);
+  });
+  expect(deletion).toHaveBeenCalledTimes(1);
+  expect(ask).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Ask question" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Clear history" })).toBeDisabled();
+  expect(screen.getByText(/Please wait before asking/)).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("textbox", { name: /Question/ }), { key: "Enter" });
+  const duplicate = jest.fn(async () => {});
+  expect(await controls.runClear(duplicate)).toBe(false);
+  expect(duplicate).not.toHaveBeenCalled();
+  await act(async () => {
+    finish();
+    expect(await clearing).toBe(true);
+  });
+  expect(screen.getByRole("button", { name: "Ask question" })).toBeEnabled();
+  ask.mockResolvedValueOnce({
+    targetId: props.targetId,
+    outcome: "insufficient_evidence",
+    answer: "New response",
+    citedReviewIds: [],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ask question" }));
+  expect(await screen.findByText("New response")).toBeVisible();
+});
+
+it("preserves history and releases the guard when DELETE fails", async () => {
+  let controls!: HistoryActionControls;
+  load.mockResolvedValue([row("Keep this question?")]);
+  render(
+    <ReviewQuestions
+      {...props}
+      historyActions={(value) => {
+        controls = value;
+        return historyAction(value);
+      }}
+    />,
+  );
+  await screen.findByText("Question: Keep this question?");
+  const failure = new Error("DELETE failed");
+  await act(async () => {
+    await expect(
+      controls.runClear(async () => {
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+  });
+  expect(screen.getByText("Question: Keep this question?")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ask question" })).toBeEnabled();
+});
+
+it("an old Activity DELETE cannot clear restored history or release a newer DELETE guard", async () => {
+  let controls!: HistoryActionControls;
+  const actions = (value: HistoryActionControls) => {
+    controls = value;
+    return historyAction(value);
+  };
+  const content = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>
+      <ReviewQuestions {...props} historyActions={actions} />
+    </Activity>
+  );
+  const view = render(content("visible"));
+  await screen.findByText(/No saved Q&A yet/);
+  let resolveOld!: () => void;
+  let oldClear!: Promise<boolean>;
+  let oldSignal!: AbortSignal;
+  await act(async () => {
+    oldClear = controls.runClear((signal) => {
+      oldSignal = signal;
+      return new Promise<void>((done) => {
+        resolveOld = done;
+      });
+    });
+  });
+  view.rerender(content("hidden"));
+  expect(oldSignal.aborted).toBe(true);
+  load.mockResolvedValue([row("Restored history?")]);
+  view.rerender(content("visible"));
+  await screen.findByText("Question: Restored history?");
+  let resolveNew!: () => void;
+  let newClear!: Promise<boolean>;
+  await act(async () => {
+    newClear = controls.runClear(
+      () =>
+        new Promise<void>((done) => {
+          resolveNew = done;
+        }),
+    );
+  });
+  await act(async () => {
+    resolveOld();
+    expect(await oldClear).toBe(false);
+  });
+  expect(screen.getByText("Question: Restored history?")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ask question" })).toBeDisabled();
+  load.mockResolvedValue([]);
+  await act(async () => {
+    resolveNew();
+    expect(await newClear).toBe(true);
+  });
+  expect(screen.getByRole("button", { name: "Ask question" })).toBeEnabled();
+});
+
+it("does not invite questions when asking is unavailable and history is empty", async () => {
+  render(<ReviewQuestions {...props} reviewsAvailable={false} />);
+  expect(await screen.findByText("No saved Q&A history for this analysis.")).toBeVisible();
+  expect(screen.queryByText(/Ask a question below/)).not.toBeInTheDocument();
 });
 
 it("explains where the latest exchange appears when it is the only saved response", async () => {
