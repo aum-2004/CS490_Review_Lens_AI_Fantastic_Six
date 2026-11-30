@@ -144,6 +144,15 @@ it("rejects arbitrary field error text from the server", async () => {
 });
 
 describe("S3-006 history status", () => {
+  it("preserves the saved exchange identity for history deduplication", async () => {
+    const id = "e0000000-0000-4000-8000-000000000001";
+    respond(200, { success: true, data: { ...data, history: { saved: true, id } } });
+    await expect(askReviewQuestion("target-a", "Question", signal())).resolves.toEqual({
+      ...data,
+      historyId: id,
+    });
+  });
+
   it("reports an answer the server could not save to history", async () => {
     respond(200, {
       success: true,

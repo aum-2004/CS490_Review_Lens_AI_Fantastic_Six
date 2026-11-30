@@ -27,7 +27,11 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   await login(page, "save-as-fixture@example.com");
   await page.goto(`/analysis-targets/${source}`);
   await expect(page.getByRole("heading", { name: "Save As bakery", level: 1 })).toBeVisible();
-  await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Save As bakery", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Save as new analysis" }).click();
   const name = page.getByLabel("New analysis name *");
@@ -49,7 +53,11 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   expect(copyPath).toMatch(/^\/analysis-targets\/f5000000-/);
   expect(copyPath).not.toBe(`/analysis-targets/${source}`);
   // The copy starts with the source's saved reviews and ingestion state.
-  await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Save As bakery", { exact: true }),
+  ).toBeVisible();
   await expect(visibleText(page, "Ingested").first()).toBeVisible();
 
   const saved = page.getByRole("navigation", { name: "Saved analyses" });
@@ -83,7 +91,11 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   await expect(page).toHaveURL("/analysis-targets");
   await page.goto(`/analysis-targets/${source}`);
   await expect(page.getByRole("heading", { name: "Save As bakery", level: 1 })).toBeVisible();
-  await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Save As bakery", { exact: true }),
+  ).toBeVisible();
   await expect(
     page
       .getByRole("navigation", { name: "Saved analyses" })

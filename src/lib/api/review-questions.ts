@@ -17,6 +17,8 @@ export type ReviewAnswer = {
   historySaved?: boolean;
   /** S3-006: true when the exchange was not saved because the history is at its limit. */
   historyFull?: boolean;
+  /** Identity of the persisted exchange, used to avoid displaying the latest answer twice. */
+  historyId?: string;
 };
 
 export class ReviewQuestionError extends Error {
@@ -156,8 +158,21 @@ export async function askReviewQuestion(
   );
 }
 
-/** Flags only an explicit `history: { saved: false }` from the server; anything else is saved. */
-function historyStatus(data: object): Pick<ReviewAnswer, "historySaved" | "historyFull"> {
+/** Preserve a saved exchange's identity and flag only explicit persistence failures. */
+function historyStatus(
+  data: object,
+): Pick<ReviewAnswer, "historySaved" | "historyFull" | "historyId"> {
+  if (
+    "history" in data &&
+    typeof data.history === "object" &&
+    data.history !== null &&
+    "saved" in data.history &&
+    data.history.saved === true &&
+    "id" in data.history &&
+    typeof data.history.id === "string"
+  ) {
+    return { historyId: data.history.id };
+  }
   if (
     !("history" in data) ||
     typeof data.history !== "object" ||

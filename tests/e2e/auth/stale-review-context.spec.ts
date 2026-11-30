@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 
 const a = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
@@ -31,7 +32,7 @@ test("history and refresh never restore another visit's answers or question draf
   page,
 }) => {
   const targets: string[] = [];
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const targetId = route.request().url().split("/").at(-2)!;
     targets.push(targetId);
     expect(Object.keys(route.request().postDataJSON())).toEqual(["question"]);
@@ -79,7 +80,7 @@ for (const lateStatus of [200, 401]) {
       release = resolve;
     });
     let first = true;
-    await page.route("**/api/analysis-targets/*/questions", async (route) => {
+    await interceptQuestionPosts(page, async (route) => {
       const targetId = route.request().url().split("/").at(-2)!;
       const old = first;
       first = false;
@@ -127,7 +128,7 @@ test("logout while pending clears Q&A before another account uses the browser", 
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const targetId = route.request().url().split("/").at(-2)!;
     if (targetId === a) await gate;
     await route

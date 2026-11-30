@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test } from "@playwright/test";
 
 const target = "/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
@@ -95,7 +96,7 @@ test("ignores a poisoned stored theme and renders answer markup as text", async 
     .getByRole("button", { name: "Sign in", exact: true })
     .click();
   await expect(page).toHaveURL(target);
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       json: {
         success: true,

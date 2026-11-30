@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 const B = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -28,7 +29,7 @@ test("real navigation switches the active label, question URL and visible answer
   page,
 }) => {
   const requests: { target: string; body: unknown }[] = [];
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const id = route.request().url().split("/").at(-2)!;
     requests.push({ target: id, body: route.request().postDataJSON() });
     await route.fulfill({
@@ -108,7 +109,7 @@ test("pending A response cannot populate B after client navigation", async ({ pa
     release = yes;
   });
   let started = false;
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const id = route.request().url().split("/").at(-2)!;
     if (id === A) {
       started = true;
