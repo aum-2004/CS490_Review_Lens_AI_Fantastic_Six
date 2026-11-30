@@ -43,6 +43,12 @@ values
    '{}'),
   ('38000000-0000-4000-8000-000000000013', 'Foreign question', 'out_of_scope', 'No.', 'v1', '{}');
 
+-- Used paid questions (S2 quota): clearing history must not refund or remove them.
+insert into public.review_question_reservations (owner_id, reserved_at) values
+  ('38000000-0000-4000-8000-000000000001', now() - interval '1 hour'),
+  ('38000000-0000-4000-8000-000000000001', now() - interval '30 minutes'),
+  ('38000000-0000-4000-8000-000000000001', now() - interval '1 minute');
+
 -- Privileges: browser roles read the generation through RLS and clear only through the RPC.
 do $$
 declare
@@ -192,6 +198,9 @@ begin
   assert (select count(*) from public.review_qa_exchanges
           where analysis_target_id = '38000000-0000-4000-8000-000000000013') = 1,
     'the clear removed another user''s history';
+  assert (select count(*) from public.review_question_reservations
+          where owner_id = '38000000-0000-4000-8000-000000000001') = 3,
+    'the clear changed the owner''s used Q&A quota';
 end
 $$;
 

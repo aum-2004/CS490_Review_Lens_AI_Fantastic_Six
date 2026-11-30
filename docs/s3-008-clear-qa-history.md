@@ -48,8 +48,28 @@ history failure in S3-006.
 A generation counter is used instead of timestamps so the result does not depend on the app server
 and database clocks agreeing.
 
-If the generation cannot be read, the question is still answered and saved without the check (the
-parameter is then omitted), so a read failure never blocks Q&A.
+### Lock order and deleting the analysis
+
+Clear and save lock in the same order: the analysis row (`for key share`), then the history
+advisory lock, then history rows. Delete analysis (S3-005) locks the analysis row first and then
+cascades to history rows, so it uses the same order. A clear or save racing a delete either finishes
+first or waits for the delete and then reports the analysis unavailable (`404`). Without the row
+lock first, a clear holding history row locks could wait on the analysis row (the foreign-key check
+on `review_qa_history_clears`) while the delete waited on those history rows: a deadlock, found in
+review.
+
+### Temporary compatibility fallback (to remove)
+
+For a safe rollout, this PR **fails open** in two places:
+
+- if the route cannot read the generation, the answer is still saved, without the clear check;
+- `p_history_generation` is optional and defaults to `null` (no check).
+
+Both exist only so the app and the migration can be deployed in either order. Once
+`20261130120000` is applied, the S3-008 UI follow-up (the Clear button) removes them: the route
+will not save an answer whose generation it could not read (the answer is still shown, with
+`saved: false`), and a new migration will make `p_history_generation` required. The Clear button
+is not exposed to users before that.
 
 ## Security
 
@@ -81,26 +101,29 @@ parameter is then omitted), so a read failure never blocks Q&A.
 
 ## Coordination
 
-- **S3-007 (#144, Melissa):** reads history with `GET /questions`, which is unchanged. After a clear,
-  the panel should show an empty history. The Clear button will be added to her history panel in a
-  follow-up once #144 is merged.
+- **S3-007 (#144, Melissa):** reads history with `GET /questions`, which is unchanged. #144 adds a
+  `runClear` contract to the history panel: the DELETE request must start inside `runClear`, so
+  asking and clearing cannot overlap in the UI. The follow-up adds the Clear button through
+  `runClear` and an authenticated browser test of the whole flow. The two PRs share no files and can
+  merge in either order.
 - **S3-003 Save As:** a copy starts with no history and generation 0.
 - **S3-005 Delete analysis:** the generation row is deleted with the analysis (`on delete cascade`).
 - **S3-018 Markdown export:** exports whatever history exists; after a clear, none.
 
 ## Tests
 
-| Test                                                                             | What it proves                                                                                                                                                                                                                                                         |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/db/clear-review-qa-history.test.sql`                                      | Privileges and RLS; denial for anon, no user, missing and foreign analyses; the clear removes only this analysis's history and keeps the analysis, source URL, reviews and ingestion summary; stale generations refused; empty clears still advance; no direct writes. |
-| `tests/db/clear-review-qa-history-concurrency.test.sh`                           | Two real sessions: a save that races an uncommitted clear waits for it and is refused, and the history stays empty.                                                                                                                                                    |
-| `tests/unit/services/qa/qa-history.test.ts`                                      | RPC arguments, generation read and validation, not-found and fail-closed mapping.                                                                                                                                                                                      |
-| `tests/unit/app/api/analysis-targets/[targetId]/questions/history-route.test.ts` | Generation read before the model; answer still saved if the read fails; `QA_HISTORY_CLEARED` reported; DELETE auth, origin, ownership and error mapping without details.                                                                                               |
+| Test                                                                             | What it proves                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/db/clear-review-qa-history.test.sql`                                      | Privileges and RLS; denial for anon, no user, missing and foreign analyses; the clear removes only this analysis's history and keeps the analysis, source URL, reviews, ingestion summary and used Q&A quota; stale generations refused; empty clears still advance; no direct writes. |
+| `tests/db/clear-review-qa-history-concurrency.test.sh`                           | Two real sessions: a save racing an uncommitted clear waits and is refused; a clear and a save racing an uncommitted analysis delete wait and report the analysis unavailable, with no deadlock or foreign-key error.                                                                  |
+| `tests/unit/services/qa/qa-history.test.ts`                                      | RPC arguments, generation read and validation, not-found and fail-closed mapping.                                                                                                                                                                                                      |
+| `tests/unit/app/api/analysis-targets/[targetId]/questions/history-route.test.ts` | Generation read before the model; answer still saved if the read fails; `QA_HISTORY_CLEARED` reported; DELETE auth, origin, ownership and error mapping without details.                                                                                                               |
 
 ## Deployment
 
-Migration: `20261130120000_clear_review_qa_history.sql` (after `20261128180000`). Either order of
-migration and app deploy keeps Q&A working:
+Migration: `20261130120000_clear_review_qa_history.sql`. Its predecessor on `main` is
+`20261128190000_reingest_budget_excludes_save_as_copies.sql` (#137). Either order of migration and
+app deploy keeps Q&A working:
 
 - **Migration first:** the deployed app does not send `p_history_generation`, which defaults to
   `null`, so saves continue without the check.
@@ -108,8 +131,14 @@ migration and app deploy keeps Q&A working:
   `p_history_generation` and the save matches the old signature. Only clearing fails
   (`500 QA_HISTORY_CLEAR_FAILED`) until the migration is applied.
 
-1. From updated `main`: `supabase migration list --remote`; the only local-only rows must be this
-   migration and any other merged, unapplied ones.
+Remote state on 2026-11-30: everything through `20261128180000` is applied. #137's
+`20261127120000_reingest_existing_analysis` and `20261128190000_reingest_budget_excludes_save_as_copies`
+are merged but not yet applied, so the next push applies them together with this migration unless
+they are pushed first. All three pass `tests/db/run.sh` on PostgreSQL 17.
+
+1. From updated `main`: `supabase migration list --remote`. The local-only rows must be exactly
+   `20261127120000`, `20261128190000` (unless already applied) and `20261130120000`. Stop and review
+   anything else.
 2. `supabase db push --remote --dry-run --include-all`, post the output in the team channel.
 3. `supabase db push --remote --include-all`, then `supabase migration list --remote` again.
 

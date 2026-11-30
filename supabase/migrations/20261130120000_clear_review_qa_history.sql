@@ -9,6 +9,14 @@
 -- route reads the generation before asking the model and passes it when saving; the save is
 -- refused if a clear happened in between. Clears and saves of one analysis take the same advisory
 -- lock, so neither can interleave with the other.
+--
+-- Lock order, the same in clear and save: the analysis row (FOR KEY SHARE), then the per-analysis
+-- history advisory lock, then history rows. Deleting the analysis (delete_owned_analysis, S3-005)
+-- locks the analysis row first and then cascades to history rows. Taking the analysis row first
+-- here means a clear or save either finishes before the delete starts, or waits for it and then
+-- finds the analysis gone (P0002). Without it, a clear holding history row locks could wait for the
+-- analysis row (foreign key check on review_qa_history_clears) while the delete waits for those
+-- history rows: a deadlock.
 
 begin;
 
@@ -49,12 +57,13 @@ declare
   caller_id uuid := auth.uid();
   removed integer;
 begin
-  -- Missing user, missing analysis and another user's analysis are indistinguishable.
-  if caller_id is null or p_target_id is null or not exists (
-    select 1
-    from public.analysis_targets target
-    where target.id = p_target_id and target.owner_id = caller_id
-  ) then
+  -- Missing user, missing analysis and another user's analysis are indistinguishable. The row lock
+  -- comes before the history lock (see the lock order at the top of this file).
+  perform 1
+  from public.analysis_targets target
+  where target.id = p_target_id and target.owner_id = caller_id
+  for key share;
+  if caller_id is null or p_target_id is null or not found then
     raise exception 'Target unavailable' using errcode = 'P0002';
   end if;
 
@@ -87,7 +96,7 @@ revoke all on function public.clear_review_qa_history(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.clear_review_qa_history(uuid) to authenticated;
 
--- Same as 20261128120000, plus p_history_generation. It defaults to null (no check) so the
+-- Same as 20261128120000, plus p_history_generation and the analysis row lock (lock order above). It defaults to null (no check) so the
 -- previous app build, which does not send it, keeps saving history during a rollout.
 drop function public.record_review_qa_exchange(uuid, text, text, text, text, uuid[]);
 
@@ -110,11 +119,13 @@ declare
   citations uuid[] := coalesce(p_cited_review_ids, '{}');
   history_count integer;
 begin
-  if caller_id is null or p_target_id is null or not exists (
-    select 1
-    from public.analysis_targets target
-    where target.id = p_target_id and target.owner_id = caller_id
-  ) then
+  -- Missing user, missing analysis and another user's analysis are indistinguishable. The row lock
+  -- comes before the history lock (see the lock order at the top of this file).
+  perform 1
+  from public.analysis_targets target
+  where target.id = p_target_id and target.owner_id = caller_id
+  for key share;
+  if caller_id is null or p_target_id is null or not found then
     raise exception 'Target unavailable' using errcode = 'P0002';
   end if;
 
