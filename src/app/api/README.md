@@ -21,6 +21,7 @@ Current endpoints:
 | POST   | `/api/analysis-targets`                              | Creates a target owned by the verified session user.                                                      | S1-011         |
 | GET    | `/api/analysis-targets`                              | Lists up to 200 owned targets with authoritative ingestion status.                                        | S1-017/023     |
 | GET    | `/api/analysis-targets/[targetId]/reviews`           | Lists the reviews of a target the user owns.                                                              | S1-013         |
+| GET    | `/api/analysis-targets/[targetId]/reviews/export`    | Downloads the complete persisted review dataset for an owned target as CSV.                               | S3-017         |
 | POST   | `/api/analysis-targets/[targetId]/reviews`           | Saves 1–100 reviews under a target the user owns.                                                         | S1-013         |
 | POST   | `/api/analysis-targets/[targetId]/ingestion`         | Starts asynchronous ingestion for an owned target using its stored Place ID or validated Google Maps URL. | S1-019         |
 | GET    | `/api/analysis-targets/[targetId]/ingestion`         | Reads the owned target's durable ingestion status without provider calls.                                 | S1-023         |
@@ -66,6 +67,18 @@ reviews (new IDs) and the last successful ingestion summary, and never writes th
 returns `201` with the new analysis; missing, foreign and malformed IDs return `404
 TARGET_NOT_FOUND`; an owner with 200 analyses gets `409 ANALYSIS_LIMIT` (this cap applies to Save As only). Q&A history is not
 copied. See `docs/s3-003-save-as.md`.
+
+`GET .../reviews/export` authenticates and checks target ownership, then uses the authorized review
+service and session-scoped review store to read every saved review page before building a CSV
+attachment. Any failed page returns the standard safe JSON error response; the endpoint never
+streams a partial export. The CSV contains rating, review text, source date, reviewer name, source
+review ID, and source URL. Missing optional values are blank, all cells use CSV quoting, and
+potential formula markers (ASCII `=`, `+`, `-`, `@` and full-width `＝`, `＋`, `－`, `＠`) receive an
+apostrophe prefix even after leading whitespace, tabs, control characters, or invisible Unicode
+formatting characters. The apostrophe is added to exported cell text only; this export-time mitigation does not modify persisted values and does not
+guarantee universal spreadsheet safety: programs and locales interpret CSV differently, and some
+applications may alter escaping when CSV files are saved and reopened. Export is read-only and
+includes the target's full persisted dataset independently of in-memory UI filters.
 
 ### Target child routes (S1-013)
 

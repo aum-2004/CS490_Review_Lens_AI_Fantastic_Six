@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const targetPath = "/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 
@@ -12,6 +13,31 @@ async function login(page: Page, email = "fixture@example.com") {
     .click();
   await expect(page).toHaveURL(targetPath);
 }
+
+test("downloads the active target's persisted reviews as a CSV attachment", async ({ page }) => {
+  await login(page);
+  const exportLink = page.getByRole("link", { name: "Export reviews as CSV" });
+  await expect(exportLink).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/reviews/export",
+  );
+
+  const [download] = await Promise.all([page.waitForEvent("download"), exportLink.click()]);
+
+  expect(download.suggestedFilename()).toBe(
+    "analysis-target-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3-reviews.csv",
+  );
+  const path = await download.path();
+  if (!path) throw new Error("The browser did not save the CSV download.");
+  const csv = await readFile(path, "utf8");
+  expect(
+    csv.startsWith(
+      '\uFEFF"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n',
+    ),
+  ).toBe(true);
+  expect(csv).toContain('"4","Saved review for A bakery"');
+  expect(csv).not.toContain("Saved review for A coffee shop");
+});
 
 test("opens from My Targets, survives refresh, switches context and explains disabled ingestion safely", async ({
   page,
