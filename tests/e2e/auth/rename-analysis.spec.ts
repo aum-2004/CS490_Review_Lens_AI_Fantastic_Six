@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, email: string) {
@@ -15,7 +16,7 @@ test("renames on mobile and desktop, persists after reload, and preserves source
   page,
   context,
 }) => {
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       json: {
         success: true,

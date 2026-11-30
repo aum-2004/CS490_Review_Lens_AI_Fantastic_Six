@@ -4,11 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 // (rename, delete) never change the original. Uses a dedicated fixture account.
 const source = "f5000000-0000-4000-8000-000000000001";
 
-/** Match saved review content rather than the parallel review preview. */
-function visibleText(page: Page, text: string) {
-  return page.getByRole("list", { name: "Saved reviews" }).getByText(text, { exact: true });
-}
-
 async function login(page: Page, email: string) {
   await page.goto("/login?next=%2Fanalysis-targets");
   await page.getByLabel("Email *").fill(email);
@@ -27,7 +22,11 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   await login(page, "save-as-fixture@example.com");
   await page.goto(`/analysis-targets/${source}`);
   await expect(page.getByRole("heading", { name: "Save As bakery", level: 1 })).toBeVisible();
-  await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Save As bakery", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Save as new analysis" }).click();
   const name = page.getByLabel("New analysis name *");
@@ -49,7 +48,11 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   expect(copyPath).toMatch(/^\/analysis-targets\/f5000000-/);
   expect(copyPath).not.toBe(`/analysis-targets/${source}`);
   // The copy starts with the source's saved reviews and ingestion state.
-  await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Save As bakery", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Target ingestion" }).getByRole("status").first(),
   ).toHaveText("Ingested");
@@ -85,7 +88,11 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   await expect(page).toHaveURL("/analysis-targets");
   await page.goto(`/analysis-targets/${source}`);
   await expect(page.getByRole("heading", { name: "Save As bakery", level: 1 })).toBeVisible();
-  await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for Save As bakery", { exact: true }),
+  ).toBeVisible();
   await expect(
     page
       .getByRole("navigation", { name: "Saved analyses" })

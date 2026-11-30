@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test } from "@playwright/test";
 
 const targetId = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
@@ -6,11 +7,9 @@ const citedIds = Array.from(
   (_, index) => `d1000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
 
-test("explores the complete cited subset with keyboard controls on desktop and mobile", async ({
-  page,
-}) => {
+test("shows the complete cited subset inline on desktop and mobile", async ({ page }) => {
   test.setTimeout(60_000);
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       json: {
         success: true,
@@ -39,19 +38,17 @@ test("explores the complete cited subset with keyboard controls on desktop and m
   await expect(questions).toContainText("not the complete saved review dataset");
   await expect(
     questions.getByRole("list", { name: "Supporting Reviews", exact: true }).getByRole("listitem"),
-  ).toHaveCount(3);
+  ).toHaveCount(6);
   // The full dataset includes review 7; this answer cites only reviews 1–6.
   await expect(page.getByRole("list", { name: "Saved reviews" })).toContainText(
     "Evidence studio saved review 7.",
   );
-  const summary = questions.locator("summary");
-  const all = questions.getByRole("list", { name: "All supporting reviews", exact: true });
+  const all = questions.getByRole("list", { name: "Supporting Reviews", exact: true });
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(all).not.toBeVisible();
-    await summary.focus();
-    await page.keyboard.press("Enter");
     await expect(all).toBeVisible();
+    await expect(questions.getByText(/View all .* supporting reviews/)).toHaveCount(0);
+    await expect(questions.locator("details")).toHaveCount(0);
     await expect(all.getByRole("listitem")).toHaveCount(6);
     await expect(all).toContainText("[6] 4 out of 5");
     await expect(all).toContainText("Evidence studio saved review 6.");
@@ -62,15 +59,11 @@ test("explores the complete cited subset with keyboard controls on desktop and m
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await summary.focus();
     await page.screenshot({
       path: `test-results/s3-014-supporting-reviews-${width}.png`,
       fullPage: true,
     });
-    await page.keyboard.press("Space");
-    await expect(all).not.toBeVisible();
   }
-  await summary.click();
   await page.reload();
-  await expect(questions.locator("summary")).toHaveCount(0);
+  await expect(all).toHaveCount(0);
 });
