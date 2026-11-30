@@ -73,8 +73,12 @@ service and session-scoped review store to read every saved review page before b
 attachment. Any failed page returns the standard safe JSON error response; the endpoint never
 streams a partial export. The CSV contains rating, review text, source date, reviewer name, source
 review ID, and source URL. Missing optional values are blank, all cells use CSV quoting, and
-spreadsheet formula markers are prefixed so exported text is treated as data. Export is read-only
-and includes the target's full persisted dataset independently of in-memory UI filters.
+potential formula markers (ASCII `=`, `+`, `-`, `@` and full-width `＝`, `＋`, `－`, `＠`) receive an
+apostrophe prefix even after leading whitespace, tabs, control characters, or invisible Unicode
+formatting characters. The apostrophe is added to exported cell text only; this export-time mitigation does not modify persisted values and does not
+guarantee universal spreadsheet safety: programs and locales interpret CSV differently, and some
+applications may alter escaping when CSV files are saved and reopened. Export is read-only and
+includes the target's full persisted dataset independently of in-memory UI filters.
 
 ### Target child routes (S1-013)
 

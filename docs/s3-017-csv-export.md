@@ -19,8 +19,13 @@ The export includes only canonical `Review` fields that are useful in a spreadsh
 Missing optional values are empty cells. Every cell is quoted, embedded quotes are doubled, records
 use CRLF separators, and a UTF-8 BOM is included for spreadsheet compatibility. Text cells with
 leading spreadsheet formula markers (including markers preceded by whitespace or control
-characters) receive an apostrophe prefix so spreadsheet programs treat them as text. The original
-persisted data is never changed.
+characters) receive an apostrophe prefix. Detection covers the ASCII formula markers `=`, `+`, `-`,
+and `@`, their full-width Unicode variants `＝`, `＋`, `－`, and `＠`, and markers following leading
+whitespace, tabs, control characters, or invisible Unicode formatting characters. The apostrophe is
+added to exported cell text only; this export-time mitigation does not change persisted review values.
+It is not a guarantee of universal spreadsheet
+safety: spreadsheet programs and locales differ in how they interpret CSV, and some applications
+may alter escaping when CSV files are saved and reopened.
 
 The Route Handler requires a verified API user and checks ownership before reading child data. It
 then calls the existing authorized review service and the session-scoped `ReviewStore`; database

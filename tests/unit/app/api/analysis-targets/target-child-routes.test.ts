@@ -428,6 +428,32 @@ describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
     expect(tables.ingestion_attempts).toEqual(ingestionHistoryBefore);
   });
 
+  it("protects formula-like Unicode markers in exported text fields without changing stored values", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    Object.assign(tables.reviews[0], {
+      review_text: ' ＝HYPERLINK("https://attacker.invalid")',
+      reviewer_name: "\t＋SUM(1,1)",
+      source_review_id: " －1+1",
+      review_url: "\u2060＠SUM(1,1)",
+    });
+    const savedReviewsBefore = structuredClone(tables.reviews);
+
+    const response = await exportReviews(TARGET_A);
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="analysis-target-${TARGET_A}-reviews.csv"`,
+    );
+    expect(csv).toBe(
+      '"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n' +
+        '"4","\' ＝HYPERLINK(""https://attacker.invalid"")","","\'\t＋SUM(1,1)","\' －1+1","\'\u2060＠SUM(1,1)"\r\n',
+    );
+    expect(tables.reviews).toEqual(savedReviewsBefore);
+  });
+
   it("denies another user's target before querying saved reviews", async () => {
     signInAs(USER_B);
     const { tablesTouched } = useDatabase();

@@ -62,6 +62,37 @@ describe("reviewsToCsv", () => {
     expect(csv).toContain('"\'@SUM(1,1)"');
   });
 
+  test.each(
+    ["＝", "＋", "－", "＠"].flatMap((marker) =>
+      [" ", "\t", "\u0001"].map((prefix) => [marker, prefix]),
+    ),
+  )("neutralizes full-width marker %s after a leading prefix", (marker, prefix) => {
+    const csv = reviewsToCsv([{ ...review, text: `${prefix}${marker}1+1` }]);
+
+    expect(csv).toContain(`\"'${prefix}${marker}1+1\"`);
+  });
+
+  test.each([
+    ["＝", "\u2060"],
+    ["＋", "\u200B"],
+    ["－", "\u2060\u200B"],
+    ["＠", "\u200C\u200D"],
+  ])(
+    "neutralizes full-width marker %s after invisible Unicode formatting characters",
+    (marker, prefix) => {
+      const csv = reviewsToCsv([{ ...review, text: `${prefix}${marker}1+1` }]);
+
+      expect(csv).toContain(`\"'${prefix}${marker}1+1\"`);
+    },
+  );
+
+  test("leaves ordinary Unicode text unchanged", () => {
+    const ordinaryText = "焼きたてのパンが美味しい café 🌟";
+    const csv = reviewsToCsv([{ ...review, text: ordinaryText }]);
+
+    expect(csv).toContain(`\"${ordinaryText}\"`);
+  });
+
   test("writes a header-only CSV for an empty persisted dataset", () => {
     expect(reviewsToCsv([])).toBe(
       '\uFEFF"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n',

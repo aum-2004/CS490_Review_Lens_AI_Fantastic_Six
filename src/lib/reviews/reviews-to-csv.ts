@@ -9,9 +9,9 @@ const HEADERS = [
   "Review URL",
 ] as const;
 
-// Spreadsheet applications may evaluate a cell even when it is quoted as CSV. Prefix dangerous
-// formula markers with an apostrophe after ignoring whitespace, controls, and invisible formats.
-const FORMULA_PREFIX = /^[\p{White_Space}\p{Cc}\p{Cf}\uFEFF]*[=+\-@]/u;
+// Spreadsheet applications may evaluate a cell even when it is quoted as CSV. Prefix ASCII and
+// full-width formula markers with an apostrophe after ignoring whitespace, controls, and formats.
+const FORMULA_PREFIX = /^[\p{White_Space}\p{Cc}\p{Cf}\uFEFF]*(?:=|\+|-|@|＝|＋|－|＠)/u;
 const CONTROL_PREFIX = /^[\p{Cc}]/u;
 
 function csvCell(value: string | number | null | undefined): string {
