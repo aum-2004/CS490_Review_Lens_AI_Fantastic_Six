@@ -2,8 +2,11 @@
 
 // S3-006: the history service maps database results without leaking details and fails closed.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { TargetNotFoundError } from "@/services/analysis-targets/target-ownership";
 import {
+  clearQaHistory,
   listQaHistory,
+  readQaHistoryGeneration,
   MAX_QA_HISTORY_EXCHANGES,
   QaHistoryError,
   recordQaExchange,
@@ -64,6 +67,34 @@ describe("recordQaExchange", () => {
       p_answer: "Bread is great.",
       p_prompt_version: "s2-013.v7",
       p_cited_review_ids: [REVIEW],
+    });
+  });
+
+  it("sends the history generation the question was asked at (S3-008)", async () => {
+    const { client, rpc } = rpcClient({
+      data: [{ id: EXCHANGE, created_at: "2026-11-26T00:00:00Z" }],
+      error: null,
+    });
+    await recordQaExchange(client, { ...input, historyGeneration: 4 });
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_history_generation: 4 });
+  });
+
+  it("omits the generation when it is unknown, matching the pre-S3-008 signature", async () => {
+    const { client, rpc } = rpcClient({
+      data: [{ id: EXCHANGE, created_at: "2026-11-26T00:00:00Z" }],
+      error: null,
+    });
+    await recordQaExchange(client, { ...input, historyGeneration: null });
+    expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_history_generation");
+  });
+
+  it("reports a history cleared after the question was asked (S3-008)", async () => {
+    const { client } = rpcClient({
+      data: null,
+      error: { code: "P0001", message: "QA_HISTORY_CLEARED" },
+    });
+    await expect(recordQaExchange(client, input)).rejects.toMatchObject({
+      code: "QA_HISTORY_CLEARED",
     });
   });
 
@@ -139,5 +170,74 @@ describe("listQaHistory", () => {
     await expect(listQaHistory(client, TARGET)).rejects.toMatchObject({
       code: "QA_HISTORY_UNAVAILABLE",
     });
+  });
+});
+
+/** A stand-in for `client.from(...).select(...).eq(...).maybeSingle()`. */
+function singleClient(result: { data: unknown; error: unknown }) {
+  const calls: Array<[string, unknown[]]> = [];
+  const chain: Record<string, unknown> = {};
+  for (const method of ["select", "eq"]) {
+    chain[method] = (...args: unknown[]) => {
+      calls.push([method, args]);
+      return chain;
+    };
+  }
+  chain.maybeSingle = async () => result;
+  const from = jest.fn(() => chain);
+  return { client: { from } as unknown as SupabaseClient, from, calls };
+}
+
+describe("readQaHistoryGeneration (S3-008)", () => {
+  it("is 0 for an analysis whose history was never cleared", async () => {
+    const { client, from, calls } = singleClient({ data: null, error: null });
+    await expect(readQaHistoryGeneration(client, TARGET)).resolves.toBe(0);
+    expect(from).toHaveBeenCalledWith("review_qa_history_clears");
+    expect(calls).toEqual([
+      ["select", ["generation"]],
+      ["eq", ["analysis_target_id", TARGET]],
+    ]);
+  });
+
+  it("returns the stored generation", async () => {
+    const { client } = singleClient({ data: { generation: 3 }, error: null });
+    await expect(readQaHistoryGeneration(client, TARGET)).resolves.toBe(3);
+  });
+
+  it.each([
+    ["a database error", { data: null, error: { message: "boom" } }],
+    ["a missing value", { data: {}, error: null }],
+    ["a string", { data: { generation: "3" }, error: null }],
+    ["zero", { data: { generation: 0 }, error: null }],
+    ["a fraction", { data: { generation: 1.5 }, error: null }],
+  ])("fails closed on %s", async (_case, result) => {
+    const { client } = singleClient(result);
+    await expect(readQaHistoryGeneration(client, TARGET)).rejects.toMatchObject({
+      code: "QA_HISTORY_UNAVAILABLE",
+    });
+  });
+});
+
+describe("clearQaHistory (S3-008)", () => {
+  it("calls the ownership-checking RPC and returns how many exchanges were removed", async () => {
+    const { client, rpc } = rpcClient({ data: 2, error: null });
+    await expect(clearQaHistory(client, TARGET)).resolves.toBe(2);
+    expect(rpc).toHaveBeenCalledWith("clear_review_qa_history", { p_target_id: TARGET });
+  });
+
+  it("maps the database's not-found to TargetNotFoundError", async () => {
+    const { client } = rpcClient({ data: null, error: { code: "P0002", message: "x" } });
+    await expect(clearQaHistory(client, TARGET)).rejects.toBeInstanceOf(TargetNotFoundError);
+  });
+
+  it.each([
+    ["a database error", { data: null, error: { code: "57014", message: "timeout" } }],
+    ["a non-number", { data: "2", error: null }],
+    ["a negative count", { data: -1, error: null }],
+  ])("fails closed on %s", async (_case, result) => {
+    const { client } = rpcClient(result);
+    const failure = clearQaHistory(client, TARGET);
+    await expect(failure).rejects.toBeInstanceOf(QaHistoryError);
+    await expect(failure).rejects.toMatchObject({ code: "QA_HISTORY_UNAVAILABLE" });
   });
 });

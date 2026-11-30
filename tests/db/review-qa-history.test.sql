@@ -31,7 +31,7 @@ insert into public.reviews (id, analysis_target_id, review_text, rating) values
 do $$
 declare
   signature constant regprocedure :=
-    'public.record_review_qa_exchange(uuid, text, text, text, text, uuid[])'::regprocedure;
+    'public.record_review_qa_exchange(uuid, text, text, text, text, uuid[], bigint)'::regprocedure;
   function_config text[];
   function_security_definer boolean;
 begin

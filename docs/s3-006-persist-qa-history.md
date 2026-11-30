@@ -119,11 +119,10 @@ existing `buildCitationView` and `SupportingReviews` components.
 
 - **Save As (S3-003)** does not copy Q&A history. The copy gets new review IDs, so copied citations
   would all need remapping. The copy starts with an empty history.
-- **Clear history (S3-008)** will delete this analysis's rows from `review_qa_exchanges` only. The
-  analysis, source URL, reviews and ingestion summary are separate tables and are not touched. It
-  must also handle a question that is still in flight when history is cleared: that answer is saved
-  after the clear unless S3-008 prevents it (for example by recording a clear time and rejecting
-  older questions in `record_review_qa_exchange`, or ignoring them in the UI).
+- **Clear history (S3-008)** deletes this analysis's rows from `review_qa_exchanges` only. The
+  analysis, source URL, reviews and ingestion summary are separate tables and are not touched. An
+  answer to a question asked before a clear is not saved after it: see
+  `docs/s3-008-clear-qa-history.md`.
 - **Delete analysis (S3-005)** needs no extra work: history is removed by `on delete cascade`.
 - **Markdown export (S3-018)** reads the same history through `listQaHistory`.
 

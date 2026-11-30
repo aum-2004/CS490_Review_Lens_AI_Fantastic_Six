@@ -5,6 +5,7 @@ import { requireApiUser } from "@/services/auth/access-control";
 import { renameAnalysisTarget } from "@/services/analysis-targets/analysis-target-repository";
 import { readJsonBodyWithLimit } from "./reviews/review-input";
 import { errorResponse, logFailure, successResponse, targetNotFoundResponse } from "./responses";
+import { browserOriginAllowed } from "./request-origin";
 import { deleteOwnedAnalysis } from "@/services/analysis-targets/delete-owned-analysis";
 import {
   getOwnedTargetOrThrow,
@@ -71,24 +72,6 @@ export async function PATCH(
       },
       { status: 500, headers: PRIVATE_HEADERS },
     );
-  }
-}
-
-function browserOriginAllowed(request: NextRequest) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
-  const origin = request.headers.get("origin");
-  if (!origin) return true; // Non-browser clients still need a verified session and ownership.
-  try {
-    const url = new URL(origin);
-    // Next may normalize the internal URL to localhost. Like Server Actions, compare
-    // Origin to the browser-facing Host (or the deployment proxy's forwarded Host).
-    const host =
-      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ??
-      request.headers.get("host") ??
-      request.nextUrl.host;
-    return (url.protocol === "http:" || url.protocol === "https:") && url.host === host;
-  } catch {
-    return false;
   }
 }
 
