@@ -16,6 +16,7 @@ import { RetryTargetsButton } from "./RetryTargetsButton";
 import { TargetSwitcher } from "./TargetSwitcher";
 import { DeleteAnalysis } from "./DeleteAnalysis";
 import { RenameAnalysis } from "./RenameAnalysis";
+import { SaveAnalysisAs } from "./SaveAnalysisAs";
 import {
   listAnalysisTargets,
   type AnalysisTargetListItem,
@@ -37,6 +38,12 @@ import {
 import { ingestionEnabled, ingestionStorageApproved } from "@/services/ingestion/ingestion-runtime";
 import { ingestionRecoveryConfigured } from "@/services/ingestion/ingestion-recovery";
 import { ingestionErrorMessage, type IngestionSummary } from "@/services/ingestion/ingestion-state";
+import { ReingestReviews } from "@/components/ingestion/ReingestReviews";
+import { classifyRetry } from "@/services/ingestion/ingestion-reingest-state";
+import {
+  loadLatestAttemptKind,
+  loadReingestBaseline,
+} from "@/services/ingestion/ingestion-reingest";
 
 export async function ProtectedTargetWorkspace({
   params,
@@ -55,6 +62,8 @@ export async function ProtectedTargetWorkspace({
   let targets: AnalysisTargetListItem[] | null = null;
   let reviewSummary: ReviewSummary | null = null;
   let reviewSummaryUnavailable = false;
+  let reingestBaseline: Awaited<ReturnType<typeof loadReingestBaseline>>;
+  let latestAttemptKind: Awaited<ReturnType<typeof loadLatestAttemptKind>> = null;
   try {
     const client = await createSupabaseServerClient();
     target = await getOwnedTargetOrThrow(client, targetId, user.id);
@@ -74,6 +83,9 @@ export async function ProtectedTargetWorkspace({
         category: "LOAD_FAILED",
       });
     }
+    // S3-009: the last successful dataset, which a running or failed refresh never replaces.
+    reingestBaseline = await loadReingestBaseline(client, user.id, target.id, ingestion);
+    latestAttemptKind = await loadLatestAttemptKind(client, user.id, target.id, ingestion);
     // Child data is never requested before the parent ownership check succeeds.
     const reviewStore = createSupabaseReviewStore(client);
     try {
@@ -146,7 +158,14 @@ export async function ProtectedTargetWorkspace({
         ]}
       />
       {target && (
-        <RenameAnalysis key={`${user.id}:${target.id}`} targetId={target.id} name={target.name} />
+        <div className="flex flex-wrap items-start gap-x-3">
+          <RenameAnalysis key={`${user.id}:${target.id}`} targetId={target.id} name={target.name} />
+          <SaveAnalysisAs
+            key={`${user.id}:${target.id}:save-as`}
+            targetId={target.id}
+            name={target.name}
+          />
+        </div>
       )}
       {!target ? (
         <ErrorState
@@ -210,10 +229,23 @@ export async function ProtectedTargetWorkspace({
           <div className="workspace-source space-y-4">
             <WorkspaceIngestion
               key={`${target.id}:${ingestion?.state}:${ingestion?.finishedAt}`}
+              userId={user.id}
               targetId={target.id}
               created={!!created}
               targetName={target.name}
               sourceUrl={target.sourceUrl}
+              unavailableReason={unavailableReason}
+              // Persisted attempt_kind first, else the baseline lookup; both unreadable → "unknown",
+              // which keeps "Try again" disabled instead of falling back to the create path.
+              retryClassification={classifyRetry(latestAttemptKind, reingestBaseline)}
+            />
+            <ReingestReviews
+              key={`reingest:${target.id}:${ingestion?.state}:${ingestion?.finishedAt}`}
+              userId={user.id}
+              targetId={target.id}
+              targetName={target.name}
+              reviewCount={reviews?.length ?? null}
+              baseline={reingestBaseline}
               unavailableReason={unavailableReason}
             />
           </div>

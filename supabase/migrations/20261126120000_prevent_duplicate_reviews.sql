@@ -318,7 +318,10 @@ alter table public.ingestion_attempts add constraint ingestion_attempt_lifecycle
 -- p_rows uses the insert_reviews field names and must already be validated by the caller.
 -- ---------------------------------------------------------------------------------------------
 create function public.merge_target_reviews(p_target_id uuid, p_rows jsonb)
-returns table (row_ordinal bigint, review_id uuid, merge_action text)
+-- "merge_action" is quoted: PostgreSQL 17 made merge_action a keyword that is not allowed as an
+-- unquoted RETURNS TABLE column name. The quoted name is the same identifier, so every other use
+-- (assignments, merged.merge_action, change.merge_action) is unchanged.
+returns table (row_ordinal bigint, review_id uuid, "merge_action" text)
 language plpgsql
 security invoker
 set search_path = ''
