@@ -72,7 +72,10 @@ test("renames on mobile and desktop, persists after reload, and preserves source
   await expect(page.getByRole("form", { name: "Rename analysis" }).getByRole("alert")).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("form", { name: "Rename analysis" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A coffee shop");
   await page.getByRole("button", { name: "Rename analysis" }).click();
   const newName = "Melissa's café \u2764\ufe0f'); DROP TABLE reviews;--";

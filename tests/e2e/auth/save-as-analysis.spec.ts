@@ -4,9 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 // (rename, delete) never change the original. Uses a dedicated fixture account.
 const source = "f5000000-0000-4000-8000-000000000001";
 
-/** Retained (hidden) workspaces stay in the DOM after client navigation; match the visible one. */
+/** Match saved review content rather than the parallel review preview. */
 function visibleText(page: Page, text: string) {
-  return page.getByText(text, { exact: true }).filter({ visible: true });
+  return page.getByRole("list", { name: "Saved reviews" }).getByText(text, { exact: true });
 }
 
 async function login(page: Page, email: string) {
@@ -50,7 +50,9 @@ test("saves an independent copy, opens it with the same data, and leaves the ori
   expect(copyPath).not.toBe(`/analysis-targets/${source}`);
   // The copy starts with the source's saved reviews and ingestion state.
   await expect(visibleText(page, "Saved review for Save As bakery")).toBeVisible();
-  await expect(visibleText(page, "Ingested").first()).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Target ingestion" }).getByRole("status").first(),
+  ).toHaveText("Ingested");
 
   const saved = page.getByRole("navigation", { name: "Saved analyses" });
   await expect(saved.getByRole("link", { name: "Save As bakery", exact: true })).toBeVisible();
