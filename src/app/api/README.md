@@ -72,7 +72,9 @@ copied. See `docs/s3-003-save-as.md`.
 
 `GET .../reviews/export` authenticates and checks target ownership, then uses the authorized review
 service and session-scoped review store to read every saved review page before building a CSV
-attachment. Any failed page returns the standard safe JSON error response; the endpoint never
+attachment named from the persisted analysis name (for example,
+`blue-bottle-mint-plaza-reviews.csv`). The Markdown route uses the same safe filename generator and
+the `-analysis.md` suffix. Both filenames reflect a later analysis rename. Any failed page returns the standard safe JSON error response; the endpoint never
 streams a partial export. The CSV contains rating, review text, source date, reviewer name, source
 review ID, and source URL. Missing optional values are blank, all cells use CSV quoting, and
 potential formula markers (ASCII `=`, `+`, `-`, `@` and full-width `＝`, `＋`, `－`, `＠`) receive an

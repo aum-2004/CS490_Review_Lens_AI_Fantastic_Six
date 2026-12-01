@@ -419,6 +419,7 @@ describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
   it("exports the selected user's complete saved dataset with private download headers", async () => {
     signInAs(USER_A);
     const { tables } = useDatabase();
+    tables.analysis_targets[0].name = "Blue Bottle Mint Plaza";
     Object.assign(tables.reviews[0], {
       review_date: "2026-11-02T03:04:05Z",
       reviewer_name: "Alex Reviewer",
@@ -435,7 +436,7 @@ describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("Content-Disposition")).toBe(
-      `attachment; filename="analysis-target-${TARGET_A}-reviews.csv"`,
+      'attachment; filename="blue-bottle-mint-plaza-reviews.csv"',
     );
     expect(csv).toContain(
       '"4","User A\'s existing review 1","2026-11-02T03:04:05Z","Alex Reviewer","source-review-1","https://reviews.example/source-review-1"',
@@ -443,6 +444,18 @@ describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
     expect(csv).not.toContain("source_metadata");
     expect(tables.reviews).toEqual(savedReviewsBefore);
     expect(tables.ingestion_attempts).toEqual(ingestionHistoryBefore);
+
+    tables.analysis_targets[0].name = "💥";
+    const fallback = await exportReviews(TARGET_A);
+    expect(fallback.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="analysis-target-${TARGET_A}-reviews.csv"`,
+    );
+
+    tables.analysis_targets[0].name = "Renamed Mint Plaza";
+    const renamed = await exportReviews(TARGET_A);
+    expect(renamed.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="renamed-mint-plaza-reviews.csv"',
+    );
   });
 
   it("protects formula-like Unicode markers in exported text fields without changing stored values", async () => {
@@ -462,7 +475,7 @@ describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("Content-Disposition")).toBe(
-      `attachment; filename="analysis-target-${TARGET_A}-reviews.csv"`,
+      'attachment; filename="target-aaaa-reviews.csv"',
     );
     expect(csv).toBe(
       '"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n' +
@@ -581,7 +594,7 @@ describe("GET /api/analysis-targets/[targetId]/export (S3-018 Markdown)", () => 
     expect(response.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(response.headers.get("Content-Disposition")).toBe(
-      `attachment; filename="analysis-target-${TARGET_A}-analysis.md"`,
+      'attachment; filename="target-aaaa-analysis.md"',
     );
     expect(markdown).toContain(`# Target ${TARGET_A.slice(0, 4)}\n`);
     expect(markdown).toContain("- **Source URL:** `https://www.google.com/maps/place/Example`");
@@ -593,6 +606,18 @@ describe("GET /api/analysis-targets/[targetId]/export (S3-018 Markdown)", () => 
     // S3-BR-030: nothing from User B's analysis.
     expect(markdown).not.toContain("User B");
     expect(tables).toEqual(before);
+
+    tables.analysis_targets[0].name = "💥";
+    const fallback = await exportAnalysis(TARGET_A);
+    expect(fallback.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="analysis-target-${TARGET_A}-analysis.md"`,
+    );
+
+    tables.analysis_targets[0].name = "Renamed Mint Plaza";
+    const renamed = await exportAnalysis(TARGET_A);
+    expect(renamed.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="renamed-mint-plaza-analysis.md"',
+    );
   });
 
   it("exports an analysis with no reviews, collection or history", async () => {

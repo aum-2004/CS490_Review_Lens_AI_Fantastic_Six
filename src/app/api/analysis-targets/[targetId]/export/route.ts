@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { analysisMarkdownFilename, analysisToMarkdown } from "@/lib/exports/analysis-to-markdown";
+import { exportFilename } from "@/lib/exports/export-filenames";
+import { analysisToMarkdown } from "@/lib/exports/analysis-to-markdown";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getOwnedTargetOrThrow,
@@ -51,7 +52,11 @@ export async function GET(
       headers: {
         "Cache-Control": "private, no-store",
         "Content-Type": "text/markdown; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${analysisMarkdownFilename(target.id)}"`,
+        "Content-Disposition": `attachment; filename="${exportFilename(
+          target.name,
+          target.id,
+          "analysis-markdown",
+        )}"`,
         "X-Content-Type-Options": "nosniff",
       },
     });

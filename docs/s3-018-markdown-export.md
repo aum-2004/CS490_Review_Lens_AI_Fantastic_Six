@@ -88,10 +88,11 @@ review), to be done the same way for S3-017 and S3-018.
 
 ## File name (S3-019)
 
-The file is named `analysis-target-<id>-analysis.md`, the same pattern as the CSV export. S3-019
-(Bansi) owns export names and metadata; the name comes from one function,
-`analysisMarkdownFilename` in `src/lib/exports/analysis-to-markdown.ts`, so S3-019 can change both
-exports together. The file already includes the export time and source details.
+The attachment uses the persisted analysis name, for example
+`blue-bottle-mint-plaza-analysis.md`. The shared generator also handles CSV names, Unicode, unsafe
+characters, length limits, and empty-name fallback; see `docs/s3-019-export-names.md`. Renaming the
+analysis changes the next download filename. The document continues to include its export time,
+source details, and ingestion metadata.
 
 ## Tests
 

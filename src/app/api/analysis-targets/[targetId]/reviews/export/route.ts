@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { reviewsToCsv } from "@/lib/reviews/reviews-to-csv";
+import { exportFilename } from "@/lib/exports/export-filenames";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getOwnedTargetOrThrow,
@@ -30,7 +31,7 @@ export async function GET(
       auth.user.id,
       target.id,
     );
-    const filename = `analysis-target-${target.id}-reviews.csv`;
+    const filename = exportFilename(target.name, target.id, "reviews-csv");
 
     return new Response(reviewsToCsv(reviews), {
       status: 200,

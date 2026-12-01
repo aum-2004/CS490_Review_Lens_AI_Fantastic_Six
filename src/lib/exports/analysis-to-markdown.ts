@@ -25,11 +25,6 @@ export interface AnalysisExport {
   exportedAt: Date;
 }
 
-/** S3-019 owns export names; this keeps the same pattern as the CSV export until then. */
-export function analysisMarkdownFilename(targetId: string): string {
-  return `analysis-target-${targetId}-analysis.md`;
-}
-
 const PLATFORM_LABELS: Record<string, string> = { google_maps: "Google Maps" };
 
 const INGESTION_LABELS: Record<IngestionSummary["state"], string> = {

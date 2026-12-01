@@ -1,8 +1,4 @@
-import {
-  type AnalysisExport,
-  analysisMarkdownFilename,
-  analysisToMarkdown,
-} from "@/lib/exports/analysis-to-markdown";
+import { type AnalysisExport, analysisToMarkdown } from "@/lib/exports/analysis-to-markdown";
 import { NO_INGESTION } from "@/services/ingestion/ingestion-state";
 import type { QaHistoryExchange } from "@/services/qa/qa-history";
 import type { Review } from "@/services/reviews/review-service";
@@ -325,11 +321,5 @@ describe("analysisToMarkdown", () => {
       }),
     );
     expect(markdown).toContain("- **Source URL:** ``` https://example.com/`a``b` ```");
-  });
-});
-
-describe("analysisMarkdownFilename", () => {
-  it("follows the CSV export's name pattern with a .md extension", () => {
-    expect(analysisMarkdownFilename(TARGET_ID)).toBe(`analysis-target-${TARGET_ID}-analysis.md`);
   });
 });
