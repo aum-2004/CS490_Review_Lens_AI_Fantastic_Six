@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 
 const bakery = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
@@ -30,7 +31,7 @@ test("switches owned targets with keyboard navigation and updates all active con
   test.setTimeout(90000);
 
   const requests: string[] = [];
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const targetId = route.request().url().includes(bakery) ? bakery : coffee;
     requests.push(targetId);
     await route.fulfill({
@@ -68,7 +69,7 @@ test("switches owned targets with keyboard navigation and updates all active con
   await expect(switcher).toBeFocused();
   await expect(nav).toBeHidden();
   await page.keyboard.press("Enter");
-  const next = nav.getByRole("link", { name: /^A coffee shop / });
+  const next = nav.getByRole("link", { name: "A coffee shop", exact: true });
   await next.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/analysis-targets/${coffee}`);

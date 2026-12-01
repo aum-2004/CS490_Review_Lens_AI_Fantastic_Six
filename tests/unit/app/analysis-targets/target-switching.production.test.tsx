@@ -1,3 +1,4 @@
+jest.mock("@/lib/api/qa-history", () => ({ loadQaHistory: jest.fn(async () => []) }));
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
 import { requirePageUser } from "@/services/auth/access-control";

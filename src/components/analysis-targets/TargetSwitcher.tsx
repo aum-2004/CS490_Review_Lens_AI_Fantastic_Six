@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -17,12 +17,24 @@ export function TargetSwitcher({
   const [open, setOpen] = useState(false);
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const container = useRef<HTMLDivElement>(null);
   // Keep the current target identifiable even when it falls outside the bounded list.
   const options = targets && [activeTarget, ...targets.filter((t) => t.id !== activeTarget.id)];
 
+  useEffect(() => {
+    if (!open) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !container.current?.contains(event.target))
+        setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [open]);
+
   return (
     <div
-      className="w-full space-y-3 sm:w-72"
+      ref={container}
+      className="relative w-full sm:w-72"
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           event.preventDefault();
@@ -44,10 +56,15 @@ export function TargetSwitcher({
         <span className="sr-only"> Switch target</span>
         <ChevronDown size={16} aria-hidden="true" />
       </Button>
-      <nav id={listId} aria-label="Switch analysis target" hidden={!open}>
+      <nav
+        id={listId}
+        aria-label="Switch analysis target"
+        hidden={!open}
+        className="absolute left-0 top-full z-50 mt-2 max-h-[min(24rem,70dvh)] w-full overflow-y-auto rounded-lg border border-border bg-card p-2 text-card-foreground shadow-sm"
+      >
         {options ? (
           <>
-            <ul className="max-h-64 space-y-2 overflow-y-auto rounded-lg border bg-card p-4">
+            <ul className="max-h-[min(16rem,50dvh)] space-y-1 overflow-y-auto overscroll-contain">
               {options.map((target) => (
                 <li key={target.id} className="min-w-0">
                   <Link
@@ -55,14 +72,11 @@ export function TargetSwitcher({
                     prefetch={false}
                     aria-current={target.id === activeTarget.id ? "page" : undefined}
                     onClick={() => setOpen(false)}
-                    className="block break-words rounded-sm text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+                    className="block break-words rounded-sm px-3 py-2 text-sm hover:bg-accent aria-[current=page]:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className="block">
                       {target.name}
                       {target.id === activeTarget.id && " (active)"}
-                    </span>
-                    <span className="block break-all text-xs text-muted-foreground">
-                      {target.sourceUrl}
                     </span>
                   </Link>
                 </li>

@@ -2,6 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { listAnalysisTargets } from "@/services/analysis-targets/list-analysis-targets";
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+
+// Workspace assertions exercise its props/collection state; history has dedicated integration tests.
+jest.mock("@/components/reviews/QaHistory", () => ({ QaHistory: () => null }));
 import { requirePageUser } from "@/services/auth/access-control";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -506,7 +509,7 @@ it("offers owned targets after verification and keeps context if the switch list
     "aria-current",
     "page",
   );
-  expect(nav.getByRole("link", { name: /^Cafe / })).toHaveAttribute(
+  expect(nav.getByRole("link", { name: "Cafe" })).toHaveAttribute(
     "href",
     "/analysis-targets/other-owned-target",
   );
@@ -549,6 +552,10 @@ it("keeps target context when reviews fail and does not misrepresent failure as 
   expect(screen.getByRole("button", { name: "Ask question" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Ask question" })).toHaveAccessibleDescription(
     /couldn't load the saved reviews.*Retry loading/,
+  );
+  expect(screen.getByRole("link", { name: "Export reviews as CSV" })).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/owned-target/reviews/export",
   );
   expect(document.body.textContent).not.toContain("private SQL");
 });

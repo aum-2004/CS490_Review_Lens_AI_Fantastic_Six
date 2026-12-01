@@ -10,6 +10,7 @@ import {
 } from "@/components/ingestion/WorkspaceIngestionState";
 import { WorkspaceIngestion } from "@/components/ingestion/WorkspaceIngestion";
 import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
+import { ReviewExportButton } from "@/components/reviews/ReviewExportButton";
 import { ReviewSummaryCard } from "@/components/reviews/ReviewSummaryCard";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
 import { RetryTargetsButton } from "./RetryTargetsButton";
@@ -257,10 +258,16 @@ export async function ProtectedTargetWorkspace({
             />
           </div>
           <div className="workspace-reviews">
+            <div className="mb-4 flex justify-end">
+              <ReviewExportButton targetId={target.id} />
+            </div>
             {reviews === null ? (
               <Card className="space-y-4">
                 <h2 className="text-xl font-semibold">Reviews</h2>
                 <ErrorAlert message="We couldn't load the saved reviews. Please try again." />
+                <p className="text-sm text-muted-foreground">
+                  The CSV export reads the saved dataset separately and remains available.
+                </p>
                 <RetryTargetsButton />
               </Card>
             ) : (
