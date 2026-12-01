@@ -67,8 +67,8 @@ function escapeInline(text: string): string {
 // "great.Food" is also shown as code, which is harmless.
 const LINK_LIKE = new RegExp(
   [
-    // A URI with a scheme (https://, ftp://, ...), mailto:, or a protocol-relative //host.
-    String.raw`(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|(?<![^\s(])\/\/)[^\s<>]+`,
+    // A URI with a scheme (https://, ftp://, ...), mailto: or xmpp:, or a protocol-relative //host.
+    String.raw`(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|xmpp):|(?<![^\s(])\/\/)[^\s<>]+`,
     // An e-mail address.
     String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`,
     // A www. address or a bare domain, with an optional port and path.

@@ -8,6 +8,7 @@ import { NextRequest } from "next/server";
 import * as ingestionRoute from "@/app/api/analysis-targets/[targetId]/ingestion/route";
 import * as ingestionRefreshRoute from "@/app/api/analysis-targets/[targetId]/ingestion/refresh/route";
 import * as analysisExportRoute from "@/app/api/analysis-targets/[targetId]/export/route";
+import * as questionsRoute from "@/app/api/analysis-targets/[targetId]/questions/route";
 import * as reviewsExportRoute from "@/app/api/analysis-targets/[targetId]/reviews/export/route";
 import {
   MAX_REQUEST_BODY_BYTES,
@@ -167,6 +168,14 @@ function useDatabase(
   });
 
   const rpc = jest.fn(async (name: string, args: { p_target_id: string; p_rows: Row[] }) => {
+    if (name === "clear_review_qa_history") {
+      // Models S3-008's RPC for the session owner: deletes only this target's history.
+      const before = tables.review_qa_exchanges.length;
+      tables.review_qa_exchanges = tables.review_qa_exchanges.filter(
+        (row) => row.analysis_target_id !== args.p_target_id,
+      );
+      return { data: before - tables.review_qa_exchanges.length, error: null };
+    }
     if (name !== "insert_reviews") {
       return { data: null, error: { message: `Unexpected RPC: ${name}` } };
     }
@@ -630,6 +639,27 @@ describe("GET /api/analysis-targets/[targetId]/export (S3-018 Markdown)", () => 
     expect(markdown).toContain(
       "**[1]** 5 out of 5 · 2026-11-29\n\n> User A's existing review 1500",
     );
+  });
+
+  it("exports no Q&A history after the history is cleared (S3-008)", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    seedAnalysis(tables);
+    expect(await (await exportAnalysis(TARGET_A)).text()).toContain("### 1. What do people say?");
+
+    const cleared = await questionsRoute.DELETE(
+      request(`/api/analysis-targets/${TARGET_A}/questions`, "DELETE"),
+      ctx(TARGET_A) as never,
+    );
+    expect(cleared.status).toBe(200);
+    const markdown = await (await exportAnalysis(TARGET_A)).text();
+
+    expect(markdown).toContain("## Q&A history\n\nNo Q&A history is saved for this analysis.\n");
+    expect(markdown).not.toContain("What do people say?");
+    expect(markdown).not.toContain("Supporting reviews");
+    // Clearing keeps the analysis, its source, ingestion summary and reviews (S3-BR-012).
+    expect(markdown).toContain("- **Latest collection:** Succeeded");
+    expect(markdown).toContain("- **Saved reviews:** 1 review");
   });
 
   it("gives missing and malformed target ids the same safe response", async () => {
