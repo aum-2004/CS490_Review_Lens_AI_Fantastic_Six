@@ -22,6 +22,7 @@ Current endpoints:
 | GET    | `/api/analysis-targets`                              | Lists up to 200 owned targets with authoritative ingestion status.                                        | S1-017/023     |
 | GET    | `/api/analysis-targets/[targetId]/reviews`           | Lists the reviews of a target the user owns.                                                              | S1-013         |
 | GET    | `/api/analysis-targets/[targetId]/reviews/export`    | Downloads the complete persisted review dataset for an owned target as CSV.                               | S3-017         |
+| GET    | `/api/analysis-targets/[targetId]/export`            | Downloads the owned analysis as Markdown (see `docs/s3-018-markdown-export.md`).                          | S3-018         |
 | POST   | `/api/analysis-targets/[targetId]/reviews`           | Saves 1–100 reviews under a target the user owns.                                                         | S1-013         |
 | POST   | `/api/analysis-targets/[targetId]/ingestion`         | Starts asynchronous ingestion for an owned target using its stored Place ID or validated Google Maps URL. | S1-019         |
 | GET    | `/api/analysis-targets/[targetId]/ingestion`         | Reads the owned target's durable ingestion status without provider calls.                                 | S1-023         |

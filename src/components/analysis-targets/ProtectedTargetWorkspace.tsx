@@ -13,6 +13,7 @@ import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
 import { ReviewExportButton } from "@/components/reviews/ReviewExportButton";
 import { ReviewSummaryCard } from "@/components/reviews/ReviewSummaryCard";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+import { AnalysisExportButton } from "./AnalysisExportButton";
 import { RetryTargetsButton } from "./RetryTargetsButton";
 import { TargetSwitcher } from "./TargetSwitcher";
 import { DeleteAnalysis } from "./DeleteAnalysis";
@@ -261,7 +262,8 @@ export async function ProtectedTargetWorkspace({
             />
           </div>
           <div className="workspace-reviews">
-            <div className="mb-4 flex justify-end">
+            <div className="mb-4 flex flex-wrap justify-end gap-2">
+              <AnalysisExportButton targetId={target.id} />
               <ReviewExportButton targetId={target.id} />
             </div>
             {reviews === null ? (
