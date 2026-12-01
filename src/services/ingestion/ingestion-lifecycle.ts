@@ -93,6 +93,8 @@ export async function beginIngestion(
   const reserved = await (deps.reserve ?? deps.writer.reserve)(target.id, ownerId);
   if (!reserved.created) return summarizeAttempt(reserved.attempt);
   log("start", "PROCESSING");
+  const delay =
+    deps.retryDelay ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let started;
   try {
     const snapshot: AnalysisTarget = {
@@ -125,14 +127,27 @@ export async function beginIngestion(
             ? "PROVIDER_CONFIGURATION_UNAVAILABLE"
             : "PROVIDER_REJECTED"
         : "SUBMISSION_UNCERTAIN";
-    const failed = await deps.writer.finish(reserved.attempt.id, ownerId, [], 0, null, code);
-    log("start-failed", code);
-    return summarizeAttempt(failed);
+    // S3-012: retry ONLY recording the failure (never the provider request), like binding below.
+    // finish_ingestion_attempt is idempotent: a recorded failure is returned unchanged. Without
+    // the record, the reservation would expire after the binding window as SUBMISSION_UNCERTAIN,
+    // a billing hold, even when the provider definitively rejected the request. Reviews are never
+    // written on this path, whether or not the failure is recorded.
+    for (let retry = 0; ; retry++) {
+      try {
+        const failed = await deps.writer.finish(reserved.attempt.id, ownerId, [], 0, null, code);
+        log("start-failed", code);
+        return summarizeAttempt(failed);
+      } catch (recordError) {
+        if (retry >= 2) {
+          log("start-failed-unrecorded", code);
+          throw recordError;
+        }
+        await delay(100 * (retry + 1));
+      }
+    }
   }
   // Retry ONLY the idempotent database binding, never the paid provider request. The signed
   // per-attempt callback registered before submission can recover a lost response/binding.
-  const delay =
-    deps.retryDelay ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   for (let retry = 0; retry < 3; retry++) {
     try {
       const bound = await deps.writer.bind(reserved.attempt.id, ownerId, started.requestId);

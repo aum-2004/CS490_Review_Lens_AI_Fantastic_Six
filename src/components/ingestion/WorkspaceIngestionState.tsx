@@ -48,14 +48,23 @@ export function useWorkspaceIngestion() {
   return state;
 }
 
-/** The header observes the same confirmed state as the collection panel. */
-export function WorkspaceIngestionStatus() {
+/**
+ * The header observes the same confirmed state as the collection panel. It describes the target:
+ * after a failed refresh the last known-good dataset is still current (S3-012), so `datasetRetained`
+ * (the server's retry classification is "refresh") labels it "Refresh failed", not "Failed".
+ */
+export function WorkspaceIngestionStatus({
+  datasetRetained = false,
+}: {
+  datasetRetained?: boolean;
+}) {
   const state = useWorkspaceIngestion();
   if (state.pending) return <span role="status">Updating ingestion…</span>;
   return (
     <IngestionStatus
       state={state.summary?.state ?? null}
       skippedCount={state.summary?.skippedCount}
+      datasetRetained={datasetRetained}
     />
   );
 }

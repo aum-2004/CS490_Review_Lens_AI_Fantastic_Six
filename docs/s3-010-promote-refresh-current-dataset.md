@@ -296,7 +296,8 @@ the team's coordinated procedure (S3-009 doc, "Steps"):
 
 - The summary's status badge and "Skipped records" describe the **latest** run (S2-005, S2-007),
   so during or after a failed refresh they show that run's values, while the count and average stay
-  on the current dataset. The card says the dataset is unchanged.
+  on the current dataset. The card says the dataset is unchanged. Since S3-012 the badge reads
+  "Refresh failed" (not "Failed") after a failed refresh of an existing dataset.
 - "Updated" and "unchanged" counts per refresh are not shown. `merge_target_reviews` returns them,
   but `finish_ingestion_attempt` stores only `saved_count` (new rows). Showing them would need a
   forward migration that replaces `finish_ingestion_attempt` and adds columns.

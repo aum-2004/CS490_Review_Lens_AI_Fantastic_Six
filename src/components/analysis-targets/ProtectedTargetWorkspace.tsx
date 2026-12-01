@@ -122,6 +122,10 @@ export async function ProtectedTargetWorkspace({
       : !ingestionRecoveryConfigured()
         ? ingestionErrorMessage("RECOVERY_NOT_CONFIGURED")
         : null;
+  // Persisted attempt_kind first, else the baseline lookup; both unreadable → "unknown", which keeps
+  // "Try again" disabled instead of falling back to the create path. "refresh" also means a
+  // previous collection's dataset exists, which a failed refresh keeps current (S3-012).
+  const retryClassification = classifyRetry(latestAttemptKind, reingestBaseline);
 
   return (
     <WorkspaceIngestionProvider
@@ -142,7 +146,7 @@ export async function ProtectedTargetWorkspace({
           </div>
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Google Maps</p>
-            <WorkspaceIngestionStatus />
+            <WorkspaceIngestionStatus datasetRetained={retryClassification === "refresh"} />
           </div>
         </div>
       )}
@@ -197,6 +201,7 @@ export async function ProtectedTargetWorkspace({
                 summary={reviewSummary}
                 targetName={target.name}
                 lastSuccessfulCollection={reingestBaseline}
+                datasetRetained={retryClassification === "refresh"}
               />
             ) : reviewSummaryUnavailable ? (
               <Card className="space-y-4">
@@ -243,9 +248,7 @@ export async function ProtectedTargetWorkspace({
               targetName={target.name}
               sourceUrl={target.sourceUrl}
               unavailableReason={unavailableReason}
-              // Persisted attempt_kind first, else the baseline lookup; both unreadable → "unknown",
-              // which keeps "Try again" disabled instead of falling back to the create path.
-              retryClassification={classifyRetry(latestAttemptKind, reingestBaseline)}
+              retryClassification={retryClassification}
             />
             <ReingestReviews
               key={`reingest:${target.id}:${ingestion?.state}:${ingestion?.finishedAt}`}

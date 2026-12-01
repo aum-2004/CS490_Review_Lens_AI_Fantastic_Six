@@ -169,6 +169,83 @@ ingestionRows.push({
   verified_identity: { placeId: "ChIJSaveAs", businessName: "Save As Bakery Co" },
 });
 
+// Dedicated S3-012 owner: a first collection succeeded, then a refresh failed. Added after
+// ingestionRows so the shared one-attempt-per-target rows above never include it; its attempts and
+// reviews live in refreshFailure, which /fixture/refresh-failure/* resets or advances.
+const refreshFailureOwnerId = "00000000-0000-4000-8000-000000000018";
+const refreshFailureTargetId = "f1200000-0000-4000-8000-000000000001";
+users.push({ ...user, id: refreshFailureOwnerId, email: "refresh-failure-fixture@example.com" });
+targetRows.push({
+  id: refreshFailureTargetId,
+  owner_id: refreshFailureOwnerId,
+  name: "Refresh failure bakery",
+  platform: "google_maps",
+  source_url: "https://www.google.com/maps/place/RefreshFailureBakery",
+  created_at: "2026-11-05T12:00:00Z",
+});
+function refreshFailureAttempt(overrides) {
+  return {
+    id: "f1200000-0000-4000-8000-0000000000a1",
+    analysis_target_id: refreshFailureTargetId,
+    owner_id: refreshFailureOwnerId,
+    source_url: "https://www.google.com/maps/place/RefreshFailureBakery",
+    submitted_query: "ChIJSynthetic",
+    query_kind: "place_id",
+    expected_place_id: "ChIJSynthetic",
+    provider_request_id: "synthetic-job-refresh-failure-1",
+    status: "succeeded",
+    started_at: "2026-11-20T12:00:00Z",
+    finished_at: "2026-11-20T12:01:00Z",
+    saved_count: 3,
+    skipped_count: 0,
+    error_code: null,
+    identity_basis: "expected_place_id",
+    verified_identity: { placeId: "ChIJSynthetic", businessName: "Refresh failure bakery" },
+    attempt_kind: "initial",
+    ...overrides,
+  };
+}
+function refreshFailureReview(index, text, rating) {
+  return {
+    id: `f1200000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    analysis_target_id: refreshFailureTargetId,
+    review_text: text,
+    rating,
+    reviewer_name: "Fixture reviewer",
+    review_date: "2026-11-01T12:00:00Z",
+    source_review_id: `refresh-failure-${index}`,
+    review_url: null,
+    source_metadata: null,
+    created_at: `2026-11-20T12:00:0${index}Z`,
+  };
+}
+function refreshFailureInitialState() {
+  return {
+    attempts: [
+      refreshFailureAttempt({}),
+      refreshFailureAttempt({
+        id: "f1200000-0000-4000-8000-0000000000a2",
+        provider_request_id: "synthetic-job-refresh-failure-2",
+        status: "failed",
+        started_at: "2026-11-27T09:00:00Z",
+        finished_at: "2026-11-27T09:01:00Z",
+        saved_count: 0,
+        error_code: "NO_REVIEWS",
+        identity_basis: null,
+        verified_identity: null,
+        attempt_kind: "reingest",
+      }),
+    ],
+    reviews: [
+      refreshFailureReview(1, "Known good sourdough review", 5),
+      refreshFailureReview(2, "Known good espresso review", 4),
+      refreshFailureReview(3, "Known good long queue review", 2),
+    ],
+  };
+}
+let refreshFailure = refreshFailureInitialState();
+const refreshFailureLatest = () => refreshFailure.attempts.at(-1);
+
 function session(lifetime = 3600, sessionUser = user) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
@@ -233,6 +310,27 @@ createServer(async (request, response) => {
     if (index >= 0) ingestionRows.splice(index, 1);
     return send(200, {});
   }
+  if (url.pathname === "/fixture/refresh-failure/reset") {
+    refreshFailure = refreshFailureInitialState();
+    return send(200, {});
+  }
+  // The persisted result of a successful retry: a new succeeded refresh merged one new review.
+  if (url.pathname === "/fixture/refresh-failure/retry-succeeded") {
+    if (refreshFailureLatest().status !== "succeeded") {
+      refreshFailure.attempts.push(
+        refreshFailureAttempt({
+          id: "f1200000-0000-4000-8000-0000000000a3",
+          provider_request_id: "synthetic-job-refresh-failure-3",
+          started_at: "2026-11-28T09:00:00Z",
+          finished_at: "2026-11-28T09:01:00Z",
+          saved_count: 1,
+          attempt_kind: "reingest",
+        }),
+      );
+      refreshFailure.reviews.push(refreshFailureReview(4, "Newly collected croissant review", 4));
+    }
+    return send(200, {});
+  }
   if (url.pathname === "/fail-status-reads") {
     failStatusReads = true;
     return send(200, {});
@@ -265,6 +363,15 @@ createServer(async (request, response) => {
       (row) => row.id === body.p_target_id && row.owner_id === identity.user.id,
     );
     if (!target) return send(404, { code: "P0002", message: "Target unavailable" });
+    if (target.id === refreshFailureTargetId) {
+      const ratings = refreshFailure.reviews.map((row) => row.rating);
+      return send(200, [
+        {
+          review_count: ratings.length,
+          average_rating: ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length,
+        },
+      ]);
+    }
     // Match the single persisted rating-4 review returned below; new targets have no rows.
     const empty = target.id.startsWith("cccccccc-");
     if (target.id === supportingTargetId)
@@ -284,13 +391,31 @@ createServer(async (request, response) => {
     if (failStatusReads) return send(500, { message: "private fixture status failure" });
     if (url.searchParams.get("owner_id") !== "eq." + identity.user.id) return send(400, {});
     const filter = url.searchParams.get("analysis_target_id");
+    // S3-012 target: several attempts, so honor the status filter and newest-first order.
+    if (
+      filter === "eq." + refreshFailureTargetId &&
+      url.pathname !== "/rest/v1/analysis_target_ingestion_status"
+    ) {
+      if (identity.user.id !== refreshFailureOwnerId) return send(200, null);
+      const newestFirst = [...refreshFailure.attempts].reverse();
+      const status = url.searchParams.get("status");
+      return send(
+        200,
+        url.pathname === "/rest/v1/latest_ingestion_attempts"
+          ? newestFirst[0]
+          : (newestFirst.find((row) => !status || status === "eq." + row.status) ?? null),
+      );
+    }
     if (url.pathname === "/rest/v1/analysis_target_ingestion_status") {
       return send(
         200,
         targetRows
           .filter((target) => target.owner_id === identity.user.id && filter?.includes(target.id))
           .map((target) => {
-            const attempt = ingestionRows.find((row) => row.analysis_target_id === target.id);
+            const attempt =
+              target.id === refreshFailureTargetId
+                ? refreshFailureLatest()
+                : ingestionRows.find((row) => row.analysis_target_id === target.id);
             return {
               analysis_target_id: target.id,
               owner_id: target.owner_id,
@@ -482,6 +607,13 @@ createServer(async (request, response) => {
         row.owner_id === identity.user.id,
     );
     const exactCount = request.headers.prefer?.includes("count=exact");
+    if (target?.id === refreshFailureTargetId) {
+      const rows = refreshFailure.reviews;
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const limit = Number(url.searchParams.get("limit") ?? rows.length);
+      if (exactCount) response.setHeader("Content-Range", `0-${rows.length - 1}/${rows.length}`);
+      return send(200, rows.slice(offset, offset + limit));
+    }
     if (target?.id === supportingTargetId) {
       const offset = Number(url.searchParams.get("offset") ?? 0);
       const limit = Number(url.searchParams.get("limit") ?? supportingReviewRows.length);

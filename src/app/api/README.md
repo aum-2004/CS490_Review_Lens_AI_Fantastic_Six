@@ -163,6 +163,14 @@ owned target that already has a successful one. Details: `docs/s3-009-reingest-e
   refund. Save As copy rows (S3-003) made no provider request and are not counted.
 - **Merge-only:** completion goes through `finish_ingestion_attempt` → `merge_target_reviews`
   (S3-011). Reviews missing from a later response stay; no refresh removes or deactivates a review.
+- **Failed refreshes (S3-012):** a failure never writes, rewrites, or removes a review, and never
+  changes the last successful attempt. The completion is one transaction, so an error part-way
+  through the merge rolls back every row (`500 INGESTION_REFRESH_FAILED` from the status
+  endpoint; the attempt stays `processing` and the next status check retries). An empty provider
+  result is a failed attempt (`NO_REVIEWS`), never an empty success. Failed attempts are recorded
+  with `attempt_kind = 'reingest'` and count toward the daily limit. Recording a submission
+  failure is retried (never the provider request). Error bodies stay the fixed
+  `{ code, message }` shape. Details: `docs/s3-012-preserve-known-good-data.md`.
 - **Progress and retry:** progress uses the existing `POST .../ingestion/refresh` and
   `GET .../ingestion`. After a failed refresh, the workspace's "Retry refresh" and the Ingestion
   panel's "Try again" both call this endpoint; a failed first collection still retries through
