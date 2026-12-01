@@ -1,13 +1,21 @@
 import { IngestionStatus } from "@/components/ingestion/IngestionStatus";
 import { Card } from "@/components/ui/Card";
+import { currentDatasetDefinition, reviewCountLabel } from "@/lib/reviews/current-dataset";
+import type { ReingestBaseline } from "@/services/ingestion/ingestion-reingest-state";
 import type { ReviewSummary } from "@/services/reviews/review-summary";
 
 export interface ReviewSummaryCardProps {
   summary: ReviewSummary;
   targetName: string;
+  /** S3-010: the last successful collection or refresh, which made the current dataset. */
+  lastSuccessfulCollection?: ReingestBaseline | null;
 }
 
-export function ReviewSummaryCard({ summary, targetName }: ReviewSummaryCardProps) {
+export function ReviewSummaryCard({
+  summary,
+  targetName,
+  lastSuccessfulCollection,
+}: ReviewSummaryCardProps) {
   return (
     <Card aria-labelledby="review-summary-title" className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -49,6 +57,39 @@ export function ReviewSummaryCard({ summary, targetName }: ReviewSummaryCardProp
           </dd>
         </div>
       </dl>
+      {/* S3-010 (S3-BR-015, S3-BR-019): the figures above are derived from every persisted review
+          when the page renders, so they always describe the accumulated current dataset. */}
+      <div className="space-y-1 border-t border-border pt-3 text-sm">
+        <p className="max-w-prose break-words">
+          These figures cover the current dataset. {currentDatasetDefinition(targetName)}
+        </p>
+        {lastSuccessfulCollection && (
+          <p className="max-w-prose text-muted-foreground">
+            The last successful collection
+            {lastSuccessfulCollection.finishedAt ? (
+              <>
+                {" ("}
+                <time dateTime={lastSuccessfulCollection.finishedAt}>
+                  {lastSuccessfulCollection.finishedAt.replace("T", " ").replace("Z", " UTC")}
+                </time>
+                {")"}
+              </>
+            ) : null}{" "}
+            added {reviewCountLabel(lastSuccessfulCollection.savedCount)} new to this dataset.
+          </p>
+        )}
+        {lastSuccessfulCollection && summary.ingestionStatus === "processing" && (
+          <p className="max-w-prose text-muted-foreground">
+            A refresh is running. These figures stay on the current dataset until it finishes
+            successfully.
+          </p>
+        )}
+        {lastSuccessfulCollection && summary.ingestionStatus === "failed" && (
+          <p className="max-w-prose text-muted-foreground">
+            The last refresh didn&apos;t finish, so the current dataset is unchanged.
+          </p>
+        )}
+      </div>
     </Card>
   );
 }
