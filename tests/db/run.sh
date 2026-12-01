@@ -46,6 +46,8 @@ bash tests/db/review-deduplication-migration.test.sh "$db"
 
 echo "Running two-session re-ingestion refresh regression"
 bash tests/db/reingest-concurrency.test.sh "$db"
+echo "Running two-session refresh promotion regression"
+bash tests/db/promote-refresh-current-dataset-concurrency.test.sh "$db"
 echo "Running two-session Save As consistency regression"
 bash tests/db/save-analysis-as-concurrency.test.sh "$db"
 

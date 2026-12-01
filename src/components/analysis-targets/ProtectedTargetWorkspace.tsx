@@ -40,6 +40,7 @@ import { ingestionEnabled, ingestionStorageApproved } from "@/services/ingestion
 import { ingestionRecoveryConfigured } from "@/services/ingestion/ingestion-recovery";
 import { ingestionErrorMessage, type IngestionSummary } from "@/services/ingestion/ingestion-state";
 import { ReingestReviews } from "@/components/ingestion/ReingestReviews";
+import { CurrentDatasetNote } from "@/components/reviews/CurrentDatasetNote";
 import { classifyRetry } from "@/services/ingestion/ingestion-reingest-state";
 import {
   loadLatestAttemptKind,
@@ -124,7 +125,9 @@ export async function ProtectedTargetWorkspace({
 
   return (
     <WorkspaceIngestionProvider
-      key={`${user.id}:${targetId}:${ingestion?.state}:${ingestion?.finishedAt}`}
+      // S3-010: account and target only. The provider adopts a new persisted run itself, so a
+      // finished refresh updates the data without remounting the review filters or Q&A.
+      key={`${user.id}:${targetId}`}
       initialSummary={ingestion}
     >
       {target && (
@@ -190,7 +193,11 @@ export async function ProtectedTargetWorkspace({
         <div className="workspace-grid">
           <div className="workspace-summary">
             {reviewSummary ? (
-              <ReviewSummaryCard summary={reviewSummary} targetName={target.name} />
+              <ReviewSummaryCard
+                summary={reviewSummary}
+                targetName={target.name}
+                lastSuccessfulCollection={reingestBaseline}
+              />
             ) : reviewSummaryUnavailable ? (
               <Card className="space-y-4">
                 <h2 className="text-xl font-semibold">Review summary</h2>
@@ -264,16 +271,21 @@ export async function ProtectedTargetWorkspace({
                 <RetryTargetsButton />
               </Card>
             ) : (
-              <ReviewBrowser
-                key={`${user.id}:${target.id}`}
-                reviews={reviews.map(({ id, text, rating, reviewerName, reviewDate }) => ({
-                  id,
-                  text,
-                  rating,
-                  reviewerName,
-                  reviewDate,
-                }))}
-              />
+              <>
+                {reviews.length > 0 && (
+                  <CurrentDatasetNote reviewCount={reviews.length} targetName={target.name} />
+                )}
+                <ReviewBrowser
+                  key={`${user.id}:${target.id}`}
+                  reviews={reviews.map(({ id, text, rating, reviewerName, reviewDate }) => ({
+                    id,
+                    text,
+                    rating,
+                    reviewerName,
+                    reviewDate,
+                  }))}
+                />
+              </>
             )}
           </div>
         </div>
