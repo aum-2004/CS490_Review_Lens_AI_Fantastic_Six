@@ -19,8 +19,10 @@ import { QaResponseError } from "@/services/qa/qa-response";
 import { QaInputValidationError } from "@/services/qa/qa-request";
 import { responseCitations } from "@/lib/qa/citations";
 import {
+  clearQaHistory,
   listQaHistory,
   QaHistoryError,
+  readQaHistoryGeneration,
   recordQaExchange,
   type QaHistoryOutcome,
 } from "@/services/qa/qa-history";
@@ -31,6 +33,7 @@ import {
 } from "@/lib/validation/review-question";
 import { readJsonBodyWithLimit } from "../reviews/review-input";
 import { errorResponse, logFailure, successResponse, targetNotFoundResponse } from "../responses";
+import { browserOriginAllowed } from "../request-origin";
 
 export async function POST(
   request: NextRequest,
@@ -67,6 +70,8 @@ export async function POST(
           : undefined,
       );
     }
+    // S3-008: read before answering, so an answer is not saved if the history is cleared meanwhile.
+    const historyGeneration = await readHistoryGeneration(client, targetId);
     const callModel = createOpenAiQaModel();
     const result = await answerQuestion(targetId, parsed.data.question, {
       buildReviewDatasetContext,
@@ -95,6 +100,7 @@ export async function POST(
         answer: result.answer,
         citedReviewIds,
         promptVersion: result.promptVersion,
+        historyGeneration,
       }),
     });
   } catch (error) {
@@ -167,6 +173,22 @@ async function saveToHistory(
   }
 }
 
+/**
+ * S3-008: the history generation before answering. If it cannot be read, the save runs without the
+ * clear check rather than blocking the question; a later save failure is reported as usual.
+ */
+async function readHistoryGeneration(
+  client: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  targetId: string,
+) {
+  try {
+    return await readQaHistoryGeneration(client, targetId);
+  } catch (error) {
+    logFailure("read-question-history-generation", error);
+    return null;
+  }
+}
+
 /** S3-006: the analysis's persisted Q&A history, oldest first (restored by S3-007). */
 export async function GET(
   _request: NextRequest,
@@ -188,6 +210,37 @@ export async function GET(
       500,
       "QA_HISTORY_FAILED",
       "We couldn't load the Q&A history. Please try again later.",
+    );
+  }
+}
+
+/**
+ * S3-008: clears the analysis's Q&A history. The analysis, source URL, reviews and ingestion summary
+ * stay (S3-BR-012). The body and query string are ignored.
+ */
+export async function DELETE(
+  request: NextRequest,
+  ctx: RouteContext<"/api/analysis-targets/[targetId]/questions">,
+) {
+  const auth = await requireApiUser();
+  if (auth.response) return auth.response;
+  // DELETE cannot be submitted by an HTML form; reject cross-origin browser requests too.
+  if (!browserOriginAllowed(request)) {
+    return errorResponse(403, "FORBIDDEN", "This request is not allowed.");
+  }
+  const { targetId } = await ctx.params;
+  try {
+    const client = await createSupabaseServerClient(true);
+    await getOwnedTargetOrThrow(client, targetId, auth.user.id);
+    const removed = await clearQaHistory(client, targetId);
+    return successResponse(200, { targetId, cleared: true, removed });
+  } catch (error) {
+    logFailure("clear-question-history", error);
+    if (error instanceof TargetNotFoundError) return targetNotFoundResponse();
+    return errorResponse(
+      500,
+      "QA_HISTORY_CLEAR_FAILED",
+      "We couldn't clear the Q&A history. Please try again.",
     );
   }
 }

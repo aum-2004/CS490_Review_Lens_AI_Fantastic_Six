@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { TargetNotFoundError } from "@/services/analysis-targets/target-ownership";
 
 /**
  * S3-006: persisted Q&A history of an analysis.
@@ -30,6 +31,11 @@ export interface QaExchangeInput {
   /** Already validated against the target's evidence by parseQaModelReply. */
   citedReviewIds: readonly string[];
   promptVersion: string;
+  /**
+   * S3-008: the history generation read before the question was answered. The save is refused
+   * with QA_HISTORY_CLEARED if the history was cleared since then. Omit to skip the check.
+   */
+  historyGeneration?: number | null;
 }
 
 export interface QaHistoryExchange {
@@ -41,10 +47,12 @@ export interface QaHistoryExchange {
   createdAt: string;
 }
 
-export type QaHistoryErrorCode = "QA_HISTORY_FULL" | "QA_HISTORY_UNAVAILABLE";
+export type QaHistoryErrorCode =
+  "QA_HISTORY_FULL" | "QA_HISTORY_CLEARED" | "QA_HISTORY_UNAVAILABLE";
 
 const ERROR_MESSAGES: Record<QaHistoryErrorCode, string> = {
   QA_HISTORY_FULL: "This analysis has reached its Q&A history limit.",
+  QA_HISTORY_CLEARED: "This analysis's Q&A history was cleared after the question was asked.",
   QA_HISTORY_UNAVAILABLE: "Q&A history is temporarily unavailable. Please try again later.",
 };
 
@@ -103,9 +111,17 @@ export async function recordQaExchange(
     p_answer: exchange.answer,
     p_prompt_version: exchange.promptVersion,
     p_cited_review_ids: [...exchange.citedReviewIds],
+    // Sent only when known: if the S3-008 migration is not applied yet, the generation read fails
+    // and the save still matches the previous RPC signature.
+    ...(typeof exchange.historyGeneration === "number"
+      ? { p_history_generation: exchange.historyGeneration }
+      : {}),
   });
-  if (error?.code === "P0001" && error.message === "QA_HISTORY_FULL") {
-    throw new QaHistoryError("QA_HISTORY_FULL");
+  if (
+    error?.code === "P0001" &&
+    (error.message === "QA_HISTORY_FULL" || error.message === "QA_HISTORY_CLEARED")
+  ) {
+    throw new QaHistoryError(error.message);
   }
   const row: unknown = Array.isArray(data) ? data[0] : null;
   if (
@@ -139,4 +155,41 @@ export async function listQaHistory(
     .limit(MAX_QA_HISTORY_EXCHANGES);
   if (error || !Array.isArray(data)) throw new QaHistoryError("QA_HISTORY_UNAVAILABLE");
   return (data as ExchangeRow[]).map(toExchange);
+}
+
+/**
+ * S3-008: how many times the target's history has been cleared (0 if never). Read before a
+ * question is answered and passed back to recordQaExchange, so an answer to a question asked
+ * before a clear is not saved after it. RLS limits the row to the owner.
+ */
+export async function readQaHistoryGeneration(
+  client: SupabaseClient,
+  targetId: string,
+): Promise<number> {
+  const { data, error } = await client
+    .from("review_qa_history_clears")
+    .select("generation")
+    .eq("analysis_target_id", targetId)
+    .maybeSingle();
+  if (error) throw new QaHistoryError("QA_HISTORY_UNAVAILABLE");
+  if (data === null) return 0;
+  const generation: unknown = (data as { generation?: unknown }).generation;
+  if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 1) {
+    throw new QaHistoryError("QA_HISTORY_UNAVAILABLE");
+  }
+  return generation;
+}
+
+/**
+ * S3-008: deletes the target's Q&A history and returns how many exchanges were removed. The
+ * analysis, its reviews and its ingestion summary are not touched (S3-BR-012). The RPC rechecks
+ * that auth.uid() owns the target.
+ */
+export async function clearQaHistory(client: SupabaseClient, targetId: string): Promise<number> {
+  const { data, error } = await client.rpc("clear_review_qa_history", { p_target_id: targetId });
+  if (error?.code === "P0002") throw new TargetNotFoundError();
+  if (error || typeof data !== "number" || !Number.isSafeInteger(data) || data < 0) {
+    throw new QaHistoryError("QA_HISTORY_UNAVAILABLE");
+  }
+  return data;
 }
