@@ -9,12 +9,19 @@ export interface ReviewSummaryCardProps {
   targetName: string;
   /** S3-010: the last successful collection or refresh, which made the current dataset. */
   lastSuccessfulCollection?: ReingestBaseline | null;
+  /**
+   * S3-012: a previous collection's dataset exists, so a failed latest attempt is a failed refresh
+   * that left it current. The workspace passes its retry classification; defaults to having a
+   * last successful collection.
+   */
+  datasetRetained?: boolean;
 }
 
 export function ReviewSummaryCard({
   summary,
   targetName,
   lastSuccessfulCollection,
+  datasetRetained = !!lastSuccessfulCollection,
 }: ReviewSummaryCardProps) {
   return (
     <Card aria-labelledby="review-summary-title" className="space-y-4">
@@ -33,6 +40,8 @@ export function ReviewSummaryCard({
             <IngestionStatus
               state={summary.ingestionStatus}
               skippedCount={summary.skippedCount ?? undefined}
+              // S3-012: a failed refresh leaves the last successful collection's dataset current.
+              datasetRetained={datasetRetained}
             />
           </div>
         </div>
