@@ -1,7 +1,7 @@
 # S3-019 — Use Meaningful Export Names and Metadata
 
-**Issue:** [#125](https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six/issues/125)  
-**Rule:** S3-BR-029  
+**Issue:** [#125](https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six/issues/125)
+**Rule:** S3-BR-029
 **Related:** [S3-017 CSV export](./s3-017-csv-export.md), [S3-018 Markdown export](./s3-018-markdown-export.md)
 
 ## Implementation
