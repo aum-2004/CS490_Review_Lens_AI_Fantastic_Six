@@ -36,10 +36,22 @@ full review dataset is the CSV export (S3-017).
 - Everything from users, reviews and the model is escaped. A name, question, answer or review cannot
   become a heading, list, link, image, table, code block or HTML in the file. Control and
   bidirectional formatting characters are removed. The source URL and place ID are code spans.
+- Plain URLs are a separate risk: GitHub and markdown-it with linkify (VS Code and many editors) turn
+  `https://...`, `www.` addresses, e-mail addresses and some bare domains into links without any
+  Markdown syntax, and escaping does not stop that. So URLs with a scheme, `mailto:`, `//host`,
+  `www.` addresses, bare domains, e-mail and IPv4 addresses in untrusted text are written as code
+  spans, which no viewer links. A hostile sample rendered with markdown-it (linkify, HTML on), marked
+  (GFM) and micromark (GFM autolinks) produced no links and no HTML. Detection is a heuristic: text
+  such as `great.Food` is also shown as code, which is harmless; a viewer with unusual link rules
+  could still link something else.
 - The response is `private, no-store` with `nosniff`, and the route only reads: export changes no
   data.
 
 ## Errors
+
+The button is a plain download link, like the CSV export, so a failure shows the JSON error below
+in the browser. A friendlier in-workspace message for both exports is a follow-up (suggested in
+review), to be done the same way for S3-017 and S3-018.
 
 | Case                                                     | Response                                           |
 | -------------------------------------------------------- | -------------------------------------------------- |
@@ -57,10 +69,10 @@ exports together. The file already includes the export time and source details.
 
 ## Tests
 
-| Test                                                              | What it proves                                                                                                                                            |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/unit/lib/exports/analysis-to-markdown.test.ts`             | Full document layout; empty states; failed ingestion; outcome labels; citation numbering and missing reviews; no foreign evidence; escaping; line breaks. |
-| `tests/unit/app/api/analysis-targets/target-child-routes.test.ts` | Headers and content for the owner; no other user's data; read-only; 404s; cross-user denial before child reads; no partial file on any read failure; 401. |
-| `tests/e2e/auth/markdown-export.spec.ts`                          | Signed-in download from the workspace: file name, source, ingestion, saved history, and nothing from the user's other analysis.                           |
+| Test                                                              | What it proves                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/unit/lib/exports/analysis-to-markdown.test.ts`             | Full document layout; empty states; failed ingestion; outcome labels; citation numbering and missing reviews; no foreign evidence; escaping; URLs, domains, e-mail and IP addresses as code; line breaks.                                     |
+| `tests/unit/app/api/analysis-targets/target-child-routes.test.ts` | Headers and content for the owner; no other user's data; read-only; 404s; cross-user denial before child reads; no partial file on any read failure; 401; 1,500 reviews over two pages give the full count, average, date range and evidence. |
+| `tests/e2e/auth/markdown-export.spec.ts`                          | Signed-in download from the workspace: file name, source, ingestion, saved history, and nothing from the user's other analysis; after switching analyses and after Back, the link, file name and content are always the active analysis's.    |
 
 No database migration.

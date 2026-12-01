@@ -12,7 +12,8 @@ import type { Review } from "@/services/reviews/review-service";
  * The caller passes only data it has already read for one analysis owned by the session user
  * (S3-BR-026, S3-BR-030). Every value that comes from a user, a review or the model is escaped,
  * so it reads as plain text in any Markdown viewer: it cannot become a heading, link, image, HTML
- * or table. Citation labels such as [1] are the only brackets left unescaped.
+ * or table, and URLs, e-mail addresses and domains are code spans, never clickable links. Citation
+ * labels such as [1] are the only brackets left unescaped.
  */
 export interface AnalysisExport {
   target: AnalysisTarget;
@@ -59,9 +60,43 @@ function escapeInline(text: string): string {
   return text.replace(/[\\`*_{}[\]<>|~]/g, "\\$&").replace(/&(?=#?[0-9a-z]+;)/gi, "\\&");
 }
 
+// Text that Markdown viewers may turn into a clickable link without any Markdown syntax: GitHub
+// (GFM autolinks) and markdown-it with linkify (VS Code, many editors) link URLs with a scheme,
+// www. addresses, bare domains, e-mail addresses and IP addresses. Escaping does not stop this, so
+// such text is written as a code span, which no viewer links. It is a heuristic: a word such as
+// "great.Food" is also shown as code, which is harmless.
+const LINK_LIKE = new RegExp(
+  [
+    // A URI with a scheme (https://, ftp://, ...), mailto:, or a protocol-relative //host.
+    String.raw`(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|(?<![^\s(])\/\/)[^\s<>]+`,
+    // An e-mail address.
+    String.raw`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`,
+    // A www. address or a bare domain, with an optional port and path.
+    String.raw`(?<![\p{L}\p{N}@.-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}{2,}(?![\p{L}\p{N}])(?::\d+)?(?:\/[^\s<>]*)?`,
+    // An IPv4 address.
+    String.raw`(?<![\p{N}.])(?:\d{1,3}\.){3}\d{1,3}(?![\p{N}.]?\p{N})`,
+  ].join("|"),
+  "giu",
+);
+// Sentence punctuation after a link-like value stays outside the code span.
+const TRAILING_PUNCTUATION = /[.,;:!?'")\]}]+$/u;
+
+/** Escapes text, writing link-like values as code spans so no viewer makes them clickable. */
+function escapeText(text: string): string {
+  let result = "";
+  let rest = 0;
+  for (const match of text.matchAll(LINK_LIKE)) {
+    const value = match[0].replace(TRAILING_PUNCTUATION, "");
+    if (!value || match.index < rest) continue;
+    result += escapeInline(text.slice(rest, match.index)) + code(value);
+    rest = match.index + value.length;
+  }
+  return result + escapeInline(text.slice(rest));
+}
+
 /** Escapes one line, including markers that only matter at its start (headings, lists, quotes). */
 function escapeLine(line: string): string {
-  const escaped = escapeInline(line.replace(/^[ \t]+/, ""));
+  const escaped = escapeText(line.replace(/^[ \t]+/, ""));
   return escaped.replace(/^(#|=|\+|-|(\d{1,9})([.)]))/, (marker, _all, digits, delimiter) =>
     digits ? `${digits}\\${delimiter}` : `\\${marker}`,
   );

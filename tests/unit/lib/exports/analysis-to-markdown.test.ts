@@ -250,12 +250,12 @@ describe("analysisToMarkdown", () => {
     );
 
     expect(markdown).toContain(
-      "# \\# Evil \\<script\\>alert(1)\\</script\\> \\[x\\](https://evil.example)\n",
+      "# \\# Evil \\<script\\>alert(1)\\</script\\> \\[x\\](`https://evil.example`)\n",
     );
     expect(markdown).toContain("### 1. \\*\\*bold\\*\\* \\_it\\_ \\`code\\` ## heading");
     // A citation label followed by "(" or ":" stays escaped, so it cannot become a link.
     expect(markdown).toContain(
-      "> See \\[1\\](https://evil.example) and \\[1\\]: https://evil.example and \\<b\\>x\\</b\\>",
+      "> See \\[1\\](`https://evil.example`) and \\[1\\]: `https://evil.example` and \\<b\\>x\\</b\\>",
     );
     expect(markdown).toContain(
       [
@@ -265,12 +265,50 @@ describe("analysisToMarkdown", () => {
         "> indented code",
         "> \\| a \\| b \\|",
         "> \\`\\`\\`",
-        "> !\\[img\\](https://evil.example/x.png)",
+        "> !\\[img\\](`https://evil.example/x.png`)",
         "> \\&lt;b\\&gt;",
       ].join("  \n"),
     );
     expect(markdown).not.toMatch(/(^|[^\\])\[x\]\(/);
     expect(markdown).not.toMatch(/(^|[^\\])<script>/);
+  });
+
+  it("writes URLs, domains, e-mail and IP addresses as code so no viewer makes them links", () => {
+    const text = [
+      "Visit https://evil.example/path?x=1, or http://a.b.",
+      "Also www.evil.example and evil.example/login (bare domain).",
+      "Mail phish@evil.example or mailto:phish@evil.example now!",
+      "FTP ftp://files.evil.example, protocol-relative //cdn.evil.example and 10.0.0.1:8080.",
+      "Not links: 4.5 stars, e.g. good, 3.14, version 1.2.3, and 2026-11-02.",
+    ].join("\n");
+    const markdown = analysisToMarkdown(
+      analysis({
+        target: { ...analysis().target, name: "Shop at evil.example" },
+        reviews: [review(REVIEW_1, { text })],
+        exchanges: [
+          exchange({
+            question: "Is www.evil.example legit?",
+            answer: `See https://evil.example [${REVIEW_1}].`,
+          }),
+        ],
+      }),
+    );
+
+    expect(markdown.startsWith("# Shop at `evil.example`\n")).toBe(true);
+    expect(markdown).toContain("### 1. Is `www.evil.example` legit?");
+    expect(markdown).toContain("> See `https://evil.example` [1].");
+    expect(markdown).toContain(
+      [
+        "> Visit `https://evil.example/path?x=1`, or `http://a.b`.",
+        "> Also `www.evil.example` and `evil.example/login` (bare domain).",
+        "> Mail `phish@evil.example` or `mailto:phish@evil.example` now!",
+        "> FTP `ftp://files.evil.example`, protocol-relative `//cdn.evil.example` and `10.0.0.1`:8080.",
+        "> Not links: 4.5 stars, e.g. good, 3.14, version 1.2.3, and 2026-11-02.",
+      ].join("  \n"),
+    );
+    // Outside code spans, no text remains that a viewer could turn into a link.
+    const outsideCode = markdown.replace(/(`+)[^`]*?\1/g, "");
+    expect(outsideCode).not.toMatch(/https?:|www\.|@|evil\.example/);
   });
 
   it("removes control and bidirectional formatting characters", () => {

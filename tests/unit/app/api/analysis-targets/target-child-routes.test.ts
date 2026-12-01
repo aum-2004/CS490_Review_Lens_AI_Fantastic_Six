@@ -599,6 +599,39 @@ describe("GET /api/analysis-targets/[targetId]/export (S3-018 Markdown)", () => 
     expect(markdown).toContain("No Q&A history is saved for this analysis.");
   });
 
+  it("summarizes the complete dataset when it spans more than one 1,000-review page", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase({ reviewCount: 1500 });
+    // Page 1 (reviews 1-1000) is rated 2 and page 2 (1001-1500) is rated 5: a read that stopped
+    // after the first page would report 1000 reviews averaging 2.0, and no date from page 2.
+    tables.reviews.forEach((row, index) => {
+      row.rating = index < 1000 ? 2 : 5;
+      row.review_date =
+        index === 0 ? "2026-01-05T00:00:00Z" : index === 1499 ? "2026-11-29T00:00:00Z" : null;
+    });
+    tables.review_qa_exchanges.push({
+      id: "e-a1",
+      analysis_target_id: TARGET_A,
+      question: "What do recent reviews say?",
+      outcome: "answered",
+      answer: "Recent reviews are positive (r-a1500).",
+      cited_review_ids: ["r-a1500"],
+      created_at: "2026-11-30T10:00:00Z",
+    });
+
+    const response = await exportAnalysis(TARGET_A);
+    const markdown = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(markdown).toContain("- **Saved reviews:** 1500 reviews");
+    expect(markdown).toContain("- **Average rating:** 3.0 out of 5");
+    expect(markdown).toContain("- **Review dates:** 2026-01-05 to 2026-11-29");
+    // A review cited from the second page resolves as evidence, not as unavailable.
+    expect(markdown).toContain(
+      "**[1]** 5 out of 5 · 2026-11-29\n\n> User A's existing review 1500",
+    );
+  });
+
   it("gives missing and malformed target ids the same safe response", async () => {
     signInAs(USER_A);
     useDatabase();
