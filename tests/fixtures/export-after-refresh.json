@@ -1,0 +1,234 @@
+{
+  "description": "S3-010 x S3-017: CSV export after a successful refresh. Shared by tests/db/export-after-refresh.test.sql (real refresh RPCs and merge, read with the export store's query) and tests/unit/app/api/analysis-targets/reviews-export-after-refresh.test.ts (real export route, store, and CSV builder over these rows). Provider-format batches use finish_ingestion_attempt field names; export rows use the CSV columns.",
+  "initial": [
+    {
+      "text": "Retained one: great bread",
+      "rating": 5,
+      "source_review_id": "exp-e1",
+      "reviewer_name": "Ana",
+      "review_date": "2026-10-01T10:00:00Z",
+      "review_url": "https://maps.example.com/review/exp-e1",
+      "source_metadata": { "n": 1 }
+    },
+    {
+      "text": "Retained two: small tables",
+      "rating": 3,
+      "source_review_id": "exp-e2",
+      "reviewer_name": "Ben",
+      "review_date": "2026-10-02T10:00:00Z",
+      "review_url": "https://maps.example.com/review/exp-e2"
+    },
+    {
+      "text": "Original three: slow service",
+      "rating": 2,
+      "source_review_id": "exp-e3",
+      "reviewer_name": "Cal",
+      "review_date": "2026-10-03T10:00:00Z",
+      "review_url": "https://maps.example.com/review/exp-e3"
+    },
+    {
+      "text": "Original four: fine coffee",
+      "rating": 4,
+      "source_review_id": "exp-e4",
+      "reviewer_name": "Dee",
+      "review_date": "2026-10-04T10:00:00Z",
+      "review_url": "https://maps.example.com/review/exp-e4"
+    },
+    {
+      "text": "Idless original: staff were rude",
+      "rating": 2,
+      "reviewer_name": "Eve",
+      "review_date": "2026-10-05T10:00:00Z"
+    }
+  ],
+  "refreshes": [
+    [
+      {
+        "text": "Interim three: still slow",
+        "rating": 3,
+        "source_review_id": "exp-e3",
+        "reviewer_name": "Cal",
+        "review_date": "2026-10-03T10:00:00Z"
+      },
+      {
+        "text": "Updated three: much slower now",
+        "rating": 1,
+        "source_review_id": "exp-e3",
+        "reviewer_name": "Cal",
+        "review_date": "2026-10-03T10:00:00Z",
+        "review_url": "https://maps.example.com/review/exp-e3?v=2"
+      },
+      {
+        "text": "Original four: fine coffee",
+        "rating": 4,
+        "source_review_id": "exp-e4",
+        "reviewer_name": null,
+        "review_url": "https://maps.example.com/review/exp-e4?v=2"
+      },
+      {
+        "text": "Idless updated: staff were kind",
+        "rating": 5,
+        "reviewer_name": "Eve",
+        "review_date": "2026-10-05T10:00:00Z"
+      },
+      {
+        "text": "New one: loved the tarts",
+        "rating": 5,
+        "source_review_id": "exp-n1",
+        "reviewer_name": "Fay",
+        "review_date": "2026-11-20T10:00:00Z",
+        "review_url": "https://maps.example.com/review/exp-n1"
+      },
+      {
+        "text": "New two: parking was hard",
+        "rating": 2,
+        "source_review_id": "exp-n2",
+        "reviewer_name": "Gus",
+        "review_date": "2026-11-21T10:00:00Z"
+      }
+    ],
+    [
+      {
+        "text": "New one: loved the tarts",
+        "rating": 5,
+        "source_review_id": "exp-n1",
+        "reviewer_name": "Fay",
+        "review_date": "2026-11-20T10:00:00Z",
+        "review_url": "https://maps.example.com/review/exp-n1"
+      },
+      {
+        "text": "Updated three: much slower now",
+        "rating": 1,
+        "source_review_id": "exp-e3",
+        "reviewer_name": "Cal",
+        "review_date": "2026-10-03T10:00:00Z",
+        "review_url": "https://maps.example.com/review/exp-e3?v=2"
+      },
+      {
+        "text": "New three: quiet mornings",
+        "rating": 4,
+        "source_review_id": "exp-n3",
+        "reviewer_name": "Hal",
+        "review_date": "2026-11-25T10:00:00Z"
+      }
+    ]
+  ],
+  "exportBefore": [
+    {
+      "rating": 5,
+      "text": "Retained one: great bread",
+      "reviewDate": "2026-10-01T10:00:00Z",
+      "reviewerName": "Ana",
+      "sourceReviewId": "exp-e1",
+      "reviewUrl": "https://maps.example.com/review/exp-e1"
+    },
+    {
+      "rating": 3,
+      "text": "Retained two: small tables",
+      "reviewDate": "2026-10-02T10:00:00Z",
+      "reviewerName": "Ben",
+      "sourceReviewId": "exp-e2",
+      "reviewUrl": "https://maps.example.com/review/exp-e2"
+    },
+    {
+      "rating": 2,
+      "text": "Original three: slow service",
+      "reviewDate": "2026-10-03T10:00:00Z",
+      "reviewerName": "Cal",
+      "sourceReviewId": "exp-e3",
+      "reviewUrl": "https://maps.example.com/review/exp-e3"
+    },
+    {
+      "rating": 4,
+      "text": "Original four: fine coffee",
+      "reviewDate": "2026-10-04T10:00:00Z",
+      "reviewerName": "Dee",
+      "sourceReviewId": "exp-e4",
+      "reviewUrl": "https://maps.example.com/review/exp-e4"
+    },
+    {
+      "rating": 2,
+      "text": "Idless original: staff were rude",
+      "reviewDate": "2026-10-05T10:00:00Z",
+      "reviewerName": "Eve",
+      "sourceReviewId": null,
+      "reviewUrl": null
+    }
+  ],
+  "exportAfter": [
+    {
+      "rating": 5,
+      "text": "Retained one: great bread",
+      "reviewDate": "2026-10-01T10:00:00Z",
+      "reviewerName": "Ana",
+      "sourceReviewId": "exp-e1",
+      "reviewUrl": "https://maps.example.com/review/exp-e1"
+    },
+    {
+      "rating": 3,
+      "text": "Retained two: small tables",
+      "reviewDate": "2026-10-02T10:00:00Z",
+      "reviewerName": "Ben",
+      "sourceReviewId": "exp-e2",
+      "reviewUrl": "https://maps.example.com/review/exp-e2"
+    },
+    {
+      "rating": 1,
+      "text": "Updated three: much slower now",
+      "reviewDate": "2026-10-03T10:00:00Z",
+      "reviewerName": "Cal",
+      "sourceReviewId": "exp-e3",
+      "reviewUrl": "https://maps.example.com/review/exp-e3?v=2"
+    },
+    {
+      "rating": 4,
+      "text": "Original four: fine coffee",
+      "reviewDate": "2026-10-04T10:00:00Z",
+      "reviewerName": "Dee",
+      "sourceReviewId": "exp-e4",
+      "reviewUrl": "https://maps.example.com/review/exp-e4?v=2"
+    },
+    {
+      "rating": 5,
+      "text": "Idless updated: staff were kind",
+      "reviewDate": "2026-10-05T10:00:00Z",
+      "reviewerName": "Eve",
+      "sourceReviewId": null,
+      "reviewUrl": null
+    },
+    {
+      "rating": 5,
+      "text": "New one: loved the tarts",
+      "reviewDate": "2026-11-20T10:00:00Z",
+      "reviewerName": "Fay",
+      "sourceReviewId": "exp-n1",
+      "reviewUrl": "https://maps.example.com/review/exp-n1"
+    },
+    {
+      "rating": 2,
+      "text": "New two: parking was hard",
+      "reviewDate": "2026-11-21T10:00:00Z",
+      "reviewerName": "Gus",
+      "sourceReviewId": "exp-n2",
+      "reviewUrl": null
+    },
+    {
+      "rating": 4,
+      "text": "New three: quiet mornings",
+      "reviewDate": "2026-11-25T10:00:00Z",
+      "reviewerName": "Hal",
+      "sourceReviewId": "exp-n3",
+      "reviewUrl": null
+    }
+  ],
+  "retained": ["exp-e1", "exp-e2"],
+  "updated": ["exp-e3", "exp-e4", "Eve|2026-10-05T10:00:00Z"],
+  "added": ["exp-n1", "exp-n2", "exp-n3"],
+  "staleValues": [
+    "Original three: slow service",
+    "Interim three: still slow",
+    "Idless original: staff were rude",
+    "https://maps.example.com/review/exp-e3",
+    "https://maps.example.com/review/exp-e4"
+  ]
+}
