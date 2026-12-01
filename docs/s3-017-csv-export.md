@@ -42,3 +42,10 @@ S3-015's persisted review list and the review store pagination remain the source
 Coverage includes CSV quoting, Unicode, multiline text, blank optional fields, formula injection,
 authenticated ownership and cross-user denial, an export above 1,000 reviews, a failed later page,
 and an authenticated browser download that excludes another target's reviews.
+
+## File name (S3-019)
+
+The attachment uses the persisted analysis name, for example
+`blue-bottle-mint-plaza-reviews.csv`. The shared generator also handles Markdown names, Unicode,
+unsafe characters, length limits, and empty-name fallback; see `docs/s3-019-export-names.md`.
+Renaming the analysis changes the next download filename without changing review data.

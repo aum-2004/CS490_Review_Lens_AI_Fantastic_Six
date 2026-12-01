@@ -28,7 +28,7 @@ async function downloadMarkdown(page: Page, targetId: string) {
 }
 
 function expectBakery({ filename, markdown }: { filename: string; markdown: string }) {
-  expect(filename).toBe(`analysis-target-${bakery}-analysis.md`);
+  expect(filename).toBe("a-bakery-analysis.md");
   expect(markdown.startsWith("# A bakery\n\nExported from ReviewLens AI on ")).toBe(true);
   expect(markdown).toContain("- **Source URL:** `https://www.google.com/maps/place/A+Bakery`");
   expect(markdown).toContain("## Ingestion summary");
@@ -63,7 +63,7 @@ test("the Markdown export follows the active analysis across a switch and Back",
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A coffee shop");
 
   const coffee = await downloadMarkdown(page, cafe);
-  expect(coffee.filename).toBe(`analysis-target-${cafe}-analysis.md`);
+  expect(coffee.filename).toBe("a-coffee-shop-analysis.md");
   expect(coffee.markdown.startsWith("# A coffee shop\n\nExported from ReviewLens AI on ")).toBe(
     true,
   );

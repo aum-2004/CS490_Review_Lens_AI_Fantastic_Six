@@ -24,9 +24,7 @@ test("downloads the active target's persisted reviews as a CSV attachment", asyn
 
   const [download] = await Promise.all([page.waitForEvent("download"), exportLink.click()]);
 
-  expect(download.suggestedFilename()).toBe(
-    "analysis-target-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3-reviews.csv",
-  );
+  expect(download.suggestedFilename()).toBe("a-bakery-reviews.csv");
   const path = await download.path();
   if (!path) throw new Error("The browser did not save the CSV download.");
   const csv = await readFile(path, "utf8");

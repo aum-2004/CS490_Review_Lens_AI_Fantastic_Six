@@ -89,6 +89,7 @@ test("filters affect only the preview and target switching scopes CSV exports", 
     "/api/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/reviews/export",
   );
   const [bakeryDownload] = await Promise.all([page.waitForEvent("download"), bakeryExport.click()]);
+  expect(bakeryDownload.suggestedFilename()).toBe("a-bakery-reviews.csv");
   const bakeryPath = await bakeryDownload.path();
   if (!bakeryPath) throw new Error("The bakery CSV download was not saved.");
   const bakeryCsv = await readFile(bakeryPath, "utf8");
@@ -108,6 +109,7 @@ test("filters affect only the preview and target switching scopes CSV exports", 
     "/api/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/reviews/export",
   );
   const [coffeeDownload] = await Promise.all([page.waitForEvent("download"), coffeeExport.click()]);
+  expect(coffeeDownload.suggestedFilename()).toBe("a-coffee-shop-reviews.csv");
   const coffeePath = await coffeeDownload.path();
   if (!coffeePath) throw new Error("The coffee CSV download was not saved.");
   const coffeeCsv = await readFile(coffeePath, "utf8");
