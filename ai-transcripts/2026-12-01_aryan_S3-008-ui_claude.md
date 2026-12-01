@@ -5,7 +5,7 @@
 - **Story:** S3-008 — Clear Q&A History (#114), follow-up to #145
 - **Tool:** Claude Code (Claude Opus 5.5)
 - **Branch:** `feature/S3-008-clear-history-ui`
-- **Pull request:** PR_LINK
+- **Pull request:** [#149](https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six/pull/149)
 
 ## Transcript scope and redaction
 
