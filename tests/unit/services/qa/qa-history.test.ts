@@ -25,6 +25,7 @@ const input = {
   answer: "Bread is great.",
   citedReviewIds: [REVIEW],
   promptVersion: "s2-013.v7",
+  historyGeneration: 0,
 };
 
 function rpcClient(result: { data: unknown; error: unknown }) {
@@ -67,6 +68,7 @@ describe("recordQaExchange", () => {
       p_answer: "Bread is great.",
       p_prompt_version: "s2-013.v7",
       p_cited_review_ids: [REVIEW],
+      p_history_generation: 0,
     });
   });
 
@@ -77,15 +79,6 @@ describe("recordQaExchange", () => {
     });
     await recordQaExchange(client, { ...input, historyGeneration: 4 });
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_history_generation: 4 });
-  });
-
-  it("omits the generation when it is unknown, matching the pre-S3-008 signature", async () => {
-    const { client, rpc } = rpcClient({
-      data: [{ id: EXCHANGE, created_at: "2026-11-26T00:00:00Z" }],
-      error: null,
-    });
-    await recordQaExchange(client, { ...input, historyGeneration: null });
-    expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_history_generation");
   });
 
   it("reports a history cleared after the question was asked (S3-008)", async () => {

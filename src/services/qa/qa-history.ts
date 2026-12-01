@@ -33,9 +33,10 @@ export interface QaExchangeInput {
   promptVersion: string;
   /**
    * S3-008: the history generation read before the question was answered. The save is refused
-   * with QA_HISTORY_CLEARED if the history was cleared since then. Omit to skip the check.
+   * with QA_HISTORY_CLEARED if the history was cleared since then. Required: an answer whose
+   * generation could not be read is not saved.
    */
-  historyGeneration?: number | null;
+  historyGeneration: number;
 }
 
 export interface QaHistoryExchange {
@@ -111,11 +112,7 @@ export async function recordQaExchange(
     p_answer: exchange.answer,
     p_prompt_version: exchange.promptVersion,
     p_cited_review_ids: [...exchange.citedReviewIds],
-    // Sent only when known: if the S3-008 migration is not applied yet, the generation read fails
-    // and the save still matches the previous RPC signature.
-    ...(typeof exchange.historyGeneration === "number"
-      ? { p_history_generation: exchange.historyGeneration }
-      : {}),
+    p_history_generation: exchange.historyGeneration,
   });
   if (
     error?.code === "P0001" &&

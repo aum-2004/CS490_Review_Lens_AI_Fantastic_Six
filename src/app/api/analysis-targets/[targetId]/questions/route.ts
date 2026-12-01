@@ -93,15 +93,20 @@ export async function POST(
       outcome,
       answer: result.answer,
       citedReviewIds,
-      history: await saveToHistory(client, {
-        targetId: result.targetId,
-        question: parsed.data.question,
-        outcome,
-        answer: result.answer,
-        citedReviewIds,
-        promptVersion: result.promptVersion,
-        historyGeneration,
-      }),
+      // S3-008: without the generation the save cannot be checked against a clear, so the answer
+      // is shown but not saved.
+      history:
+        historyGeneration === null
+          ? { saved: false as const, reason: "QA_HISTORY_UNAVAILABLE" }
+          : await saveToHistory(client, {
+              targetId: result.targetId,
+              question: parsed.data.question,
+              outcome,
+              answer: result.answer,
+              citedReviewIds,
+              promptVersion: result.promptVersion,
+              historyGeneration,
+            }),
     });
   } catch (error) {
     logFailure("ask-question", error);
@@ -174,8 +179,8 @@ async function saveToHistory(
 }
 
 /**
- * S3-008: the history generation before answering. If it cannot be read, the save runs without the
- * clear check rather than blocking the question; a later save failure is reported as usual.
+ * S3-008: the history generation before answering. If it cannot be read, the question is still
+ * answered, but the answer is not saved (null), since a clear in the meantime could not be detected.
  */
 async function readHistoryGeneration(
   client: Awaited<ReturnType<typeof createSupabaseServerClient>>,

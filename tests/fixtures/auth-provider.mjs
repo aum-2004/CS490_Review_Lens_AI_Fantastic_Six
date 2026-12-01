@@ -91,6 +91,20 @@ targetRows.push({
   source_url: "https://www.google.com/maps/place/SaveAsBakery",
   created_at: "2026-11-04T12:00:00Z",
 });
+// Dedicated Clear history owner (S3-008): clearing never changes other scenarios' saved history.
+const clearHistoryOwnerId = "00000000-0000-4000-8000-000000000018";
+const clearHistoryTargetId = "c8000000-0000-4000-8000-000000000001";
+users.push({ ...user, id: clearHistoryOwnerId, email: "clear-history-fixture@example.com" });
+targetRows.push({
+  id: clearHistoryTargetId,
+  owner_id: clearHistoryOwnerId,
+  name: "Clear history cafe",
+  platform: "google_maps",
+  source_url: "https://www.google.com/maps/place/ClearHistoryCafe",
+  created_at: "2026-11-05T12:00:00Z",
+});
+const clearedHistoryTargets = new Set();
+let failNextHistoryClear = false;
 let saveAsSequence = 1;
 const originalTargetNames = new Map(targetRows.map((row) => [row.id, row.name]));
 // Dedicated owner/dataset so S3-014 never changes the existing accounts' review counts.
@@ -471,6 +485,32 @@ createServer(async (request, response) => {
       });
     return send(200, copy.id);
   }
+  if (url.pathname === "/fixture/clear-history/reset") {
+    clearedHistoryTargets.clear();
+    failNextHistoryClear = false;
+    return send(200, {});
+  }
+  if (url.pathname === "/fixture/clear-history/fail-next") {
+    failNextHistoryClear = true;
+    return send(200, {});
+  }
+  if (url.pathname === "/rest/v1/rpc/clear_review_qa_history" && request.method === "POST") {
+    const identity = tokens.get(token);
+    if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) return send(401, {});
+    if (failNextHistoryClear) {
+      failNextHistoryClear = false;
+      return send(500, { message: "private fixture clear failure" });
+    }
+    // Models the RPC's own ownership check; it removes only that target's history.
+    const target = targetRows.find(
+      (row) => row.id === body.p_target_id && row.owner_id === identity.user.id,
+    );
+    if (!target) return send(404, { code: "P0002", message: "Target unavailable" });
+    const removed =
+      target.id === clearHistoryTargetId && !clearedHistoryTargets.has(target.id) ? 2 : 0;
+    clearedHistoryTargets.add(target.id);
+    return send(200, removed);
+  }
   if (url.pathname === "/rest/v1/rpc/delete_owned_analysis" && request.method === "POST") {
     const identity = tokens.get(token);
     if (!identity || identity.expiry <= Math.floor(Date.now() / 1000)) return send(401, {});
@@ -580,12 +620,15 @@ createServer(async (request, response) => {
       url.searchParams.get("limit") !== "200"
     )
       return send(400, {});
-    const questions =
-      target.id === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"
+    const questions = clearedHistoryTargets.has(target.id)
+      ? []
+      : target.id === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"
         ? ["Bakery bread quality?", "Bakery queue length?"]
         : target.id === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
           ? ["Cafe espresso taste?"]
-          : [];
+          : target.id === clearHistoryTargetId
+            ? ["Clear history espresso?", "Clear history pastries?"]
+            : [];
     return send(
       200,
       questions.map((question, index) => ({

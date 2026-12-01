@@ -218,20 +218,32 @@ exception when raise_exception then
 end
 $$;
 
--- A question asked after the clear (current generation) is saved; so is a save without a generation
--- (the previous app build during a rollout).
+-- A question asked after the clear (current generation) is saved. A save without a generation
+-- (null, or the six-argument call of the build before S3-008) is refused: it cannot be checked
+-- against a clear (20261201120000).
 do $$
 begin
   perform public.record_review_qa_exchange(
     '38000000-0000-4000-8000-000000000011', 'Asked after the clear', 'answered', 'Bread.', 'v1',
     array['38000000-0000-4000-8000-000000000101']::uuid[], 1);
-  perform public.record_review_qa_exchange(
-    '38000000-0000-4000-8000-000000000011', 'Saved by the old build', 'out_of_scope', 'No.', 'v1',
-    '{}');
+  begin
+    perform public.record_review_qa_exchange(
+      '38000000-0000-4000-8000-000000000011', 'Null generation', 'out_of_scope', 'No.', 'v1',
+      '{}', null);
+    assert false, 'a save with a null generation was accepted';
+  exception when null_value_not_allowed then
+    assert sqlerrm = 'History generation required', 'unexpected error for a null generation';
+  end;
+  begin
+    perform public.record_review_qa_exchange(
+      '38000000-0000-4000-8000-000000000011', 'No generation', 'out_of_scope', 'No.', 'v1', '{}');
+    assert false, 'a save without a generation was accepted';
+  exception when undefined_function then null;
+  end;
   assert (
     select array_agg(question order by created_at, id) from public.review_qa_exchanges
     where analysis_target_id = '38000000-0000-4000-8000-000000000011'
-  ) = array['Asked after the clear', 'Saved by the old build'], 'new history is wrong';
+  ) = array['Asked after the clear'], 'new history is wrong';
 end
 $$;
 
