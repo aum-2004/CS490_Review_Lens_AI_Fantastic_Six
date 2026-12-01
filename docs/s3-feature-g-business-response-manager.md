@@ -156,12 +156,12 @@ names and a safe `search_path`; avoid `SECURITY DEFINER` unless a specific revie
 
 Base route: `/api/analysis-targets/[targetId]/review-responses`.
 
-| Operation                                                         | Success response                                                |
-| ----------------------------------------------------------------- | --------------------------------------------------------------- |
-| `GET` base                                                        | `200 {success:true,data:{targetId,responses:ReviewResponse[]}}` |
-| `POST` base with `{reviewId,responseText}`                        | `201 {success:true,data:{targetId,response}}`                   |
-| `PATCH /[responseId]` with exactly `{responseText}` or `{status}` | `200 {success:true,data:{targetId,response}}`                   |
-| `DELETE /[responseId]`                                            | `200 {success:true,data:{targetId,responseId}}`                 |
+| Operation                                                         | Success response                                                                        |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET` base with optional `?cursor=...`                            | `200 {success:true,data:{targetId,responses:ReviewResponse[],nextCursor:string\|null}}` |
+| `POST` base with `{reviewId,responseText}`                        | `201 {success:true,data:{targetId,response}}`                                           |
+| `PATCH /[responseId]` with exactly `{responseText}` or `{status}` | `200 {success:true,data:{targetId,response}}`                                           |
+| `DELETE /[responseId]`                                            | `200 {success:true,data:{targetId,responseId}}`                                         |
 
 All routes authenticate before child access, prove the target is owned, scope every query and
 mutation by target and resource ID, use the session-scoped client, and return existing private
@@ -179,13 +179,74 @@ Required errors:
 - `404 REVIEW_NOT_FOUND` for foreign, missing, malformed, or target-mismatched reviews.
 - `404 RESPONSE_NOT_FOUND` for foreign, missing, malformed, or target-mismatched responses.
 - `409 RESPONSE_EXISTS` for duplicate creation; never upsert.
-- `400` for invalid request bodies or response text/status.
+- `400 INVALID_CURSOR` for any malformed, noncanonical, oversized, repeated-query, or
+  target-mismatched cursor. This response is sanitized and does not disclose decoded cursor fields.
+- Other `400` responses for invalid request bodies or response text/status.
 - Sanitized `500` responses for other failures, with no SQL, stack, provider, identifier, or response
   text disclosure.
 
-GET exhausts database pagination and preserves database order by `created_at, id`. A later-page
-failure rejects the entire request; partial success is forbidden. Mutations return the persisted
-database row as the source of truth. Races with deletion map to the relevant safe 404.
+### HTTP list pagination
+
+GET is cursor-paginated over the ascending keyset `(created_at, id)` and never uses an offset. The
+first request omits `cursor`; each later request supplies the preceding page's `nextCursor`. Each
+HTTP page emits at most 100 responses and its complete serialized UTF-8 JSON envelope must be no
+larger than 2 MiB (2,097,152 bytes). The route measures the actual final serialization, including
+all keys, punctuation, escapes, IDs, timestamps, response text, and `nextCursor`, and reduces the
+emitted row count when needed. It never returns an oversized envelope and imposes no maximum on the
+total response collection.
+
+The database query requests 101 rows strictly after the cursor tuple, ordered by `created_at ASC,
+id ASC`, so the route can determine whether another row exists beyond a full 100-row page. If the
+2 MiB limit requires fewer rows, any fetched-but-unemitted row also proves another page exists.
+`nextCursor` is generated from the last emitted row, never the last fetched row. It is `null` only
+when no row exists after the last emitted row. The text contract guarantees one valid row can fit;
+an invariant violation that prevents even one row from fitting fails safely rather than returning an
+oversized or empty non-advancing page.
+
+The keyset predicate is logically:
+
+```text
+created_at > cursor.createdAt
+OR (created_at = cursor.createdAt AND id > cursor.id)
+```
+
+Both values are passed through typed query parameters or the database client's structured filter
+API; they are never interpolated into SQL or a filter string. Equal timestamps are disambiguated by
+UUID. The route retains the exact database timestamp text and precision used for the emitted row and
+cursor; it must not round-trip `created_at` through JavaScript `Date` or truncate fractional seconds.
+
+### Cursor format and validation
+
+The cursor is opaque to callers. Its exact encoding is unpadded RFC 4648 base64url of UTF-8 JSON in
+this canonical property order and with no extra whitespace:
+
+```text
+{"v":1,"targetId":"<canonical-lowercase-uuid>","createdAt":"<exact-database-rfc3339-timestamp>","id":"<canonical-lowercase-uuid>"}
+```
+
+The encoded cursor is 1 through 512 ASCII characters and may contain only `A-Z`, `a-z`, `0-9`, `_`,
+and `-`; padding is forbidden. The server rejects repeated `cursor` query parameters, an empty value,
+invalid alphabet or length, decoding errors, invalid UTF-8/JSON, arrays/null, a version other than
+integer `1`, missing/extra/duplicate/reordered keys, noncanonical UUIDs, or an invalid timestamp.
+UUIDs must match lowercase `8-4-4-4-12` hexadecimal form. The timestamp must represent a real UTC
+date/time (no leap second) in `YYYY-MM-DDTHH:mm:ss`, optionally followed by one through six decimal
+fraction digits, and ending in `Z` or `+00:00`. After typed validation, the server recreates the
+canonical JSON and base64url value and requires exact equality with the supplied cursor. This
+canonical re-encoding check rejects alternate encodings, whitespace, property reordering, and
+duplicate-key representations. The 512-character encoded limit also bounds decoded input to 384
+bytes before JSON validation.
+
+`createdAt` is the unchanged timestamp string received for that database row, including all
+fractional-second precision, and is used as a typed `timestamptz` comparison value. The cursor's
+`targetId` must exactly equal the requested target. After normal authentication and independent
+requested-target ownership verification, any target mismatch or other cursor defect returns
+`400 INVALID_CURSOR`. A missing or foreign requested target still follows the existing safe
+`404 TARGET_NOT_FOUND` rule. The cursor never supplies ownership, identity, or authorization; every
+HTTP page independently authenticates the session and verifies the requested target before reading
+response rows. Private `no-store` headers and sanitized category-only logging apply to every page.
+
+Mutations return the persisted database row as the source of truth. Races with deletion map to the
+relevant safe 404.
 
 ## Browser API client contract
 
@@ -212,10 +273,31 @@ deleteReviewResponse(
 ```
 
 Every request uses same-origin credentials, `no-store`, encoded path segments, and the supplied
-signal. The client validates success envelopes, UUIDs, ISO timestamps, target/response/review
-identity, association, statuses, duplicate IDs, and duplicate review IDs. Create validates the
-expected review association; update validates the expected response identity, while the controller
-also verifies the selected review. Delete validates the returned target and response ID.
+signal. `loadReviewResponses` preserves its public signature but repeatedly requests pages until a
+validated page returns `nextCursor: null`; it then returns the complete collection. It forwards the
+same `AbortSignal` to every page request and stops immediately on cancellation.
+
+For every page, the client validates the success envelope, exact target identity, response shape,
+UUIDs, ISO timestamps, target/review associations, status values, and ascending `(createdAt, id)`
+ordering. Ordering validation must preserve database timestamp precision rather than relying on a
+lossy JavaScript `Date` conversion. The client applies the same bounded, canonical base64url/JSON
+structural checks to each non-null `nextCursor`, verifies its target ID, and requires its
+`(createdAt,id)` tuple to equal the last response emitted on that page and to be strictly greater
+than the cursor tuple used for the request. A non-null cursor on an empty page is invalid. Across the
+whole load it rejects duplicate response IDs, duplicate review IDs, tuple regressions, malformed or
+over-512-character cursors, a repeated cursor, or any non-advancing cursor. It validates every new
+cursor before issuing the next request. Create validates the expected review association; update
+validates the expected response identity, while the controller also verifies the selected review.
+Delete validates the returned target and response ID.
+
+If any page fails HTTP, envelope, identity, ordering, duplicate, or cursor validation, the entire
+load rejects. The client never returns a partial collection, applies arbitrary truncation, or lets
+the manager display partial counts as complete. Keyset pagination prevents the offset-deletion skip
+identified in review: deleting an earlier row between requests does not shift later rows past the
+cursor. Independent HTTP requests do not form a transactionally consistent snapshot, so concurrent
+inserts, updates, and deletes may still change what later pages observe. Existing controller
+server-row reconciliation, account/target request epochs, abort handling, and stale-response guards
+remain required.
 
 The shared type module defines this exact type-only browser error contract:
 
@@ -226,6 +308,7 @@ type ReviewResponseErrorCode =
   | "REVIEW_NOT_FOUND"
   | "RESPONSE_NOT_FOUND"
   | "RESPONSE_EXISTS"
+  | "INVALID_CURSOR"
   | "VALIDATION_ERROR"
   | "NETWORK_ERROR"
   | "UNEXPECTED_ERROR";
@@ -242,9 +325,10 @@ S3-G-004 exports a runtime `ReviewResponseError` class from the browser API modu
 this interface. `status` is the HTTP status when a response exists and `null` for network or other
 pre-response failures. `message` is a bounded, sanitized user-facing message selected by the client,
 never untrusted server diagnostics. The client maps `401` to `AUTHENTICATION_REQUIRED`; the three
-safe `404` categories to their matching codes; duplicate `409` to `RESPONSE_EXISTS`; all contract
-validation and `400` failures to `VALIDATION_ERROR`; fetch failures without an HTTP response to
-`NETWORK_ERROR`; and malformed success/error envelopes or other failures to `UNEXPECTED_ERROR`.
+safe `404` categories to their matching codes; duplicate `409` to `RESPONSE_EXISTS`; server
+`400 INVALID_CURSOR` to `INVALID_CURSOR`; other contract validation and `400` failures to
+`VALIDATION_ERROR`; fetch failures without an HTTP response to `NETWORK_ERROR`; and malformed
+success/error envelopes or other failures to `UNEXPECTED_ERROR`.
 This stable taxonomy lets S3-G-005 distinguish conflicts, authentication, unavailable resources,
 validation, and unexpected/network failures without parsing message text.
 
@@ -344,6 +428,25 @@ same-target refresh; the existing account-plus-target key and filters remain int
 No developer edits a peer's owned files without an explicit coordinated contract change. New
 modules may use mocked props/interfaces while dependencies are under review, but production code
 must not contain missing imports, runtime stubs, duplicate implementations, or placeholder data.
+
+### Revised pagination requirements for story creation
+
+The original story-prompt attachment remains verbatim project history. The eventual GitHub issue
+descriptions and acceptance criteria must incorporate this reviewed correction in addition to those
+prompts:
+
+- **S3-G-003 (Aryan):** implement the cursor contract, 100-row maximum, measured 2 MiB complete
+  envelope limit, exact keyset ordering, strict target-bound cursor validation, and per-page
+  authentication/ownership. API tests must cover more than 1,000 saved responses; maximum-length
+  Unicode and JSON-escaped response text; actual serialized UTF-8 envelope byte measurement; equal
+  `created_at` timestamps with distinct UUIDs; deletion of an earlier row between page requests;
+  malformed and foreign-target cursors; authentication and ownership verification on every page;
+  and correct last-emitted-row `nextCursor` generation and `null` termination.
+- **S3-G-004 (Neel):** keep `loadReviewResponses(targetId, signal?)` returning the complete array by
+  collecting validated HTTP pages. Client tests must cover successful multi-page collection; a
+  later-page failure; cross-page duplicate response and review IDs; wrong target identity; repeated
+  and non-advancing cursors; cancellation during pagination; and complete results without arbitrary
+  truncation.
 
 Merge order:
 

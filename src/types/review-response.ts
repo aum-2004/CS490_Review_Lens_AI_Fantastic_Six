@@ -23,6 +23,7 @@ export type UpdateReviewResponseInput =
 export type ReviewResponseList = {
   targetId: string;
   responses: ReviewResponse[];
+  nextCursor: string | null;
 };
 
 export type ReviewResponseMutationResult = {
@@ -36,6 +37,7 @@ export type ReviewResponseErrorCode =
   | "REVIEW_NOT_FOUND"
   | "RESPONSE_NOT_FOUND"
   | "RESPONSE_EXISTS"
+  | "INVALID_CURSOR"
   | "VALIDATION_ERROR"
   | "NETWORK_ERROR"
   | "UNEXPECTED_ERROR";
