@@ -250,13 +250,16 @@ describe("POST and a concurrent clear (S3-008)", () => {
     expect(jest.mocked(recordQaExchange).mock.calls[0][1].historyGeneration).toBe(0);
   });
 
-  it("still answers and saves without the check when the generation cannot be read", async () => {
+  it("still answers but does not save when the generation cannot be read", async () => {
     jest
       .mocked(readQaHistoryGeneration)
       .mockRejectedValue(new QaHistoryError("QA_HISTORY_UNAVAILABLE"));
     const response = await post();
     expect(response.status).toBe(200);
-    expect(jest.mocked(recordQaExchange).mock.calls[0][1].historyGeneration).toBeNull();
+    const body = await response.json();
+    expect(body.data.answer).toBeTruthy();
+    expect(body.data.history).toEqual({ saved: false, reason: "QA_HISTORY_UNAVAILABLE" });
+    expect(recordQaExchange).not.toHaveBeenCalled();
   });
 
   it("reads nothing for a foreign analysis", async () => {

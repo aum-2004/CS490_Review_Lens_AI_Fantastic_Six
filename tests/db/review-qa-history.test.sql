@@ -51,6 +51,9 @@ begin
   from pg_catalog.pg_proc procedure where procedure.oid = signature;
   assert function_security_definer, 'history RPC must be SECURITY DEFINER';
   assert function_config = array['search_path=""'], 'history RPC search_path is not fixed';
+  -- S3-008 (20261201120000): the history generation is required, so no argument has a default.
+  assert (select pronargdefaults from pg_catalog.pg_proc where oid = signature) = 0,
+    'history RPC still has a parameter default';
   assert has_function_privilege('authenticated', signature, 'EXECUTE'),
     'authenticated cannot record history';
   assert not has_function_privilege('anon', signature, 'EXECUTE'), 'anon can record history';
@@ -68,7 +71,7 @@ set role anon;
 do $$
 begin
   perform public.record_review_qa_exchange(
-    '36000000-0000-4000-8000-000000000011', 'q', 'out_of_scope', 'a', 'v1', '{}');
+    '36000000-0000-4000-8000-000000000011', 'q', 'out_of_scope', 'a', 'v1', '{}', 0);
   assert false, 'anon recorded history';
 exception when insufficient_privilege then null;
 end
@@ -87,10 +90,10 @@ begin
   select * into strict first_row from public.record_review_qa_exchange(
     '36000000-0000-4000-8000-000000000011', 'What do people like?', 'answered',
     'Bread is great.', 'v1',
-    array['36000000-0000-4000-8000-000000000102', '36000000-0000-4000-8000-000000000101']::uuid[]);
+    array['36000000-0000-4000-8000-000000000102', '36000000-0000-4000-8000-000000000101']::uuid[], 0);
   select * into strict second_row from public.record_review_qa_exchange(
     '36000000-0000-4000-8000-000000000011', 'Is there parking?', 'insufficient_evidence',
-    'These reviews don''t contain enough information to answer that question.', 'v1', null);
+    'These reviews don''t contain enough information to answer that question.', 'v1', null, 0);
   assert first_row.id is not null and second_row.created_at > first_row.created_at,
     'exchanges were not stored in order';
 
@@ -114,7 +117,7 @@ do $$
 begin
   perform public.record_review_qa_exchange(
     '36000000-0000-4000-8000-000000000012', 'Second analysis question', 'out_of_scope',
-    'I can only answer questions about these reviews.', 'v1', '{}');
+    'I can only answer questions about these reviews.', 'v1', '{}', 0);
   assert (
     select count(*) from public.review_qa_exchanges
     where analysis_target_id = '36000000-0000-4000-8000-000000000012'
@@ -152,7 +155,7 @@ begin
     begin
       perform public.record_review_qa_exchange(
         '36000000-0000-4000-8000-000000000011', 'Bad citations', bad[1], 'Answer', 'v1',
-        bad[2]::uuid[]);
+        bad[2]::uuid[], 0);
       assert false, format('invalid exchange accepted: %s %s', bad[1], bad[2]);
     exception when check_violation then null;
     end;
@@ -175,7 +178,7 @@ begin
   foreach bad slice 1 in array bad_cases loop
     begin
       perform public.record_review_qa_exchange(
-        '36000000-0000-4000-8000-000000000011', bad[1], 'out_of_scope', bad[2], bad[3], '{}');
+        '36000000-0000-4000-8000-000000000011', bad[1], 'out_of_scope', bad[2], bad[3], '{}', 0);
       assert false, 'invalid text accepted';
     exception when check_violation then null;
     end;
@@ -190,7 +193,7 @@ begin
   begin
     perform public.record_review_qa_exchange(
       '36000000-0000-4000-8000-000000000011', 'Intruder question', 'out_of_scope', 'Answer',
-      'v1', '{}');
+      'v1', '{}', 0);
     assert false, 'another user recorded history on a foreign analysis';
   exception when no_data_found then null;
   end;
@@ -206,7 +209,7 @@ set request.jwt.claims to '';
 do $$
 begin
   perform public.record_review_qa_exchange(
-    '36000000-0000-4000-8000-000000000011', 'q', 'out_of_scope', 'a', 'v1', '{}');
+    '36000000-0000-4000-8000-000000000011', 'q', 'out_of_scope', 'a', 'v1', '{}', 0);
   assert false, 'history recorded without a user';
 exception when no_data_found then null;
 end
@@ -223,7 +226,7 @@ set request.jwt.claims to '{"sub":"36000000-0000-4000-8000-000000000001"}';
 do $$
 begin
   perform public.record_review_qa_exchange(
-    '36000000-0000-4000-8000-000000000012', 'Over the cap', 'out_of_scope', 'Answer', 'v1', '{}');
+    '36000000-0000-4000-8000-000000000012', 'Over the cap', 'out_of_scope', 'Answer', 'v1', '{}', 0);
   assert false, 'history cap not enforced';
 exception when raise_exception then
   assert sqlerrm = 'QA_HISTORY_FULL', 'unexpected cap error';

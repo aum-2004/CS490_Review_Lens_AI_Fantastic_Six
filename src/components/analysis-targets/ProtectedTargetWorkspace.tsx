@@ -12,7 +12,7 @@ import { WorkspaceIngestion } from "@/components/ingestion/WorkspaceIngestion";
 import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
 import { ReviewExportButton } from "@/components/reviews/ReviewExportButton";
 import { ReviewSummaryCard } from "@/components/reviews/ReviewSummaryCard";
-import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+import { WorkspaceReviewQuestions } from "@/components/reviews/WorkspaceReviewQuestions";
 import { AnalysisExportButton } from "./AnalysisExportButton";
 import { RetryTargetsButton } from "./RetryTargetsButton";
 import { TargetSwitcher } from "./TargetSwitcher";
@@ -213,7 +213,7 @@ export async function ProtectedTargetWorkspace({
             ) : null}
           </div>
           <div className="workspace-questions">
-            <ReviewQuestions
+            <WorkspaceReviewQuestions
               userId={user.id}
               targetId={target.id}
               targetName={target.name}

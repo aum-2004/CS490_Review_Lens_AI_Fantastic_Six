@@ -43,6 +43,8 @@ jest.mock("@/services/qa/openai-qa-client", () => ({
 jest.mock("@/services/qa/qa-history", () => ({
   ...jest.requireActual("@/services/qa/qa-history"),
   recordQaExchange: jest.fn(),
+  // S3-008: the history generation read before answering; this analysis was never cleared.
+  readQaHistoryGeneration: jest.fn().mockResolvedValue(0),
 }));
 jest.mock("@/services/qa/question-quota", () => ({
   ...jest.requireActual("@/services/qa/question-quota"),
