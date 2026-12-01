@@ -195,13 +195,36 @@ all keys, punctuation, escapes, IDs, timestamps, response text, and `nextCursor`
 emitted row count when needed. It never returns an oversized envelope and imposes no maximum on the
 total response collection.
 
-The database query requests 101 rows strictly after the cursor tuple, ordered by `created_at ASC,
-id ASC`, so the route can determine whether another row exists beyond a full 100-row page. If the
-2 MiB limit requires fewer rows, any fetched-but-unemitted row also proves another page exists.
+G-003 obtains the keyset through the authenticated session-scoped Supabase client. For every
+cursor-bearing position it uses these two target-scoped, independently ordered query shapes with
+structured `.eq()`, `.gt()`, `.order()`, and `.limit()` filters:
+
+1. rows with `analysis_target_id = targetId`, `created_at = cursor.createdAt`, and
+   `id > cursor.id`, ordered by `id ASC`; and
+2. rows with `analysis_target_id = targetId` and `created_at > cursor.createdAt`, ordered by
+   `created_at ASC, id ASC`.
+
+It combines the two streams in ascending `(created_at, id)` order and gathers up to 101 rows, so the
+route can determine whether another row exists beyond a full 100-row HTTP page. The initial request
+uses the same target-scoped ordering and branch-aware fill behavior without a cursor predicate. No
+query uses a raw `.or()`/filter expression, string interpolation, offset/range pagination, service
+role, or new RPC.
+
+Database/PostgREST result limits may return fewer rows than requested. Each query branch therefore
+tracks and advances its own keyset continuation; a non-empty short result never proves that branch
+or the complete list is exhausted. The equal-timestamp branch continues from its last UUID. The
+greater-timestamp branch continues from its last `(created_at, id)` using the same two structured
+query shapes. A branch is exhausted only after its next structured continuation query returns zero
+rows. G-003 fills each branch until it has enough candidates for the 101-row merged lookahead or is
+explicitly exhausted, and it never advances one branch from a row returned only by the other. This
+prevents configured result caps or short database pages from silently omitting records.
+
+If the 2 MiB limit requires fewer emitted rows, any fetched-but-unemitted row also proves another
+page exists.
 `nextCursor` is generated from the last emitted row, never the last fetched row. It is `null` only
-when no row exists after the last emitted row. The text contract guarantees one valid row can fit;
-an invariant violation that prevents even one row from fitting fails safely rather than returning an
-oversized or empty non-advancing page.
+when both query streams are explicitly exhausted after the last emitted row. The text contract
+guarantees one valid row can fit; an invariant violation that prevents even one row from fitting
+fails safely rather than returning an oversized or empty non-advancing page.
 
 The keyset predicate is logically:
 
@@ -210,10 +233,10 @@ created_at > cursor.createdAt
 OR (created_at = cursor.createdAt AND id > cursor.id)
 ```
 
-Both values are passed through typed query parameters or the database client's structured filter
-API; they are never interpolated into SQL or a filter string. Equal timestamps are disambiguated by
-UUID. The route retains the exact database timestamp text and precision used for the emitted row and
-cursor; it must not round-trip `created_at` through JavaScript `Date` or truncate fractional seconds.
+Both values are passed through the session-scoped database client's structured filter API; they are
+never interpolated into SQL or a filter string. Equal timestamps are disambiguated by UUID. The
+route retains the exact database timestamp text and precision used for the emitted row and cursor;
+it must not round-trip `created_at` through JavaScript `Date` or truncate fractional seconds.
 
 ### Cursor format and validation
 
@@ -436,12 +459,14 @@ descriptions and acceptance criteria must incorporate this reviewed correction i
 prompts:
 
 - **S3-G-003 (Aryan):** implement the cursor contract, 100-row maximum, measured 2 MiB complete
-  envelope limit, exact keyset ordering, strict target-bound cursor validation, and per-page
+  envelope limit, exact keyset ordering, the two structured target-scoped Supabase query shapes and
+  branch-aware continuation above, strict target-bound cursor validation, and per-page
   authentication/ownership. API tests must cover more than 1,000 saved responses; maximum-length
   Unicode and JSON-escaped response text; actual serialized UTF-8 envelope byte measurement; equal
   `created_at` timestamps with distinct UUIDs; deletion of an earlier row between page requests;
   malformed and foreign-target cursors; authentication and ownership verification on every page;
-  and correct last-emitted-row `nextCursor` generation and `null` termination.
+  correct last-emitted-row `nextCursor` generation and `null` termination; and simulated database
+  result truncation/short pages proving surviving records are neither skipped nor silently omitted.
 - **S3-G-004 (Neel):** keep `loadReviewResponses(targetId, signal?)` returning the complete array by
   collecting validated HTTP pages. Client tests must cover successful multi-page collection; a
   later-page failure; cross-page duplicate response and review IDs; wrong target identity; repeated
