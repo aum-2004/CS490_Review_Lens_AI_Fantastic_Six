@@ -20,10 +20,8 @@ const UUID_PATTERN = new RegExp(`^${UUID_SOURCE}$`, "i");
 /** A UUID not embedded in a longer hex/dash run. */
 const BOUNDED_UUID = `(?<![0-9a-f-])${UUID_SOURCE}(?![0-9a-f-])`;
 /** `[id]`, `(id)`, `[id, id]` or `(id; id)`: a bracketed list of only UUIDs. */
-const UUID_GROUP = new RegExp(
-  `[\\[(]\\s*${BOUNDED_UUID}(?:\\s*[,;]\\s*${BOUNDED_UUID})*\\s*[\\])]`,
-  "gi",
-);
+const UUID_GROUP = `[\\[(]\\s*${BOUNDED_UUID}(?:\\s*[,;]\\s*${BOUNDED_UUID})*\\s*[\\])]`;
+const UUID_REFERENCE = new RegExp(`${UUID_GROUP}|${BOUNDED_UUID}`, "gi");
 const ANY_UUID = new RegExp(BOUNDED_UUID, "gi");
 
 /**
@@ -78,6 +76,12 @@ export type Citation = {
   review: CitableReview | null;
 };
 
+export type CitationView = {
+  text: string;
+  citations: Citation[];
+  parts: (string | Citation)[];
+};
+
 /**
  * Numbers the citations and replaces exactly those UUIDs in the answer text with their labels.
  * Reviews are matched only if they belong to `targetId`; anything else shows as unavailable.
@@ -88,27 +92,46 @@ export function buildCitationView(
   answer: string,
   citedReviewIds: readonly string[],
   reviews: readonly CitableReview[],
-): { text: string; citations: Citation[] } {
+): CitationView {
   const activeReviews = new Map(
     reviews
       .filter((review) => review.analysisTargetId === targetId)
       .map((review) => [review.id.toLowerCase(), review]),
   );
-  const labels = new Map<string, string>();
   const citations = citedReviewIds.map((id, index) => {
-    const label = `[${index + 1}]`;
-    labels.set(id.toLowerCase(), label);
-    return { number: index + 1, label, review: activeReviews.get(id.toLowerCase()) ?? null };
+    return {
+      number: index + 1,
+      label: `[${index + 1}]`,
+      review: activeReviews.get(id.toLowerCase()) ?? null,
+    };
   });
-  if (labels.size === 0) return { text: answer, citations };
+  if (citations.length === 0) return { text: answer, citations, parts: [answer] };
+  const byId = new Map(citedReviewIds.map((id, index) => [id.toLowerCase(), citations[index]]));
+  const parts: CitationView["parts"] = [];
+  let end = 0;
+  for (const match of answer.matchAll(UUID_REFERENCE)) {
+    const value = match[0];
+    parts.push(answer.slice(end, match.index));
+    const ids = [...value.matchAll(ANY_UUID)];
+    const matched = ids.map(([id]) => byId.get(id.toLowerCase()));
+    if (matched.every((citation) => citation !== undefined)) {
+      matched.forEach((citation, index) => {
+        if (index > 0) parts.push(", ");
+        parts.push(citation);
+      });
+    } else {
+      // Keep punctuation and uncited IDs in mixed groups, as in the plain-text export.
+      let groupEnd = 0;
+      ids.forEach((id, index) => {
+        parts.push(value.slice(groupEnd, id.index), matched[index] ?? id[0]);
+        groupEnd = id.index + id[0].length;
+      });
+      parts.push(value.slice(groupEnd));
+    }
+    end = match.index + value.length;
+  }
+  parts.push(answer.slice(end));
 
-  const text = answer
-    .replace(UUID_GROUP, (group) => {
-      const ids = group.match(ANY_UUID) ?? [];
-      const groupLabels = ids.map((id) => labels.get(id.toLowerCase()));
-      // Rewrite the whole group only if every UUID in it is cited; otherwise fall through.
-      return groupLabels.every(Boolean) ? groupLabels.join(", ") : group;
-    })
-    .replace(ANY_UUID, (id) => labels.get(id.toLowerCase()) ?? id);
-  return { text, citations };
+  const text = parts.map((part) => (typeof part === "string" ? part : part.label)).join("");
+  return { text, citations, parts };
 }
