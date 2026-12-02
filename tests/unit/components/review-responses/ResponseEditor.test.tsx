@@ -154,12 +154,17 @@ describe("ResponseEditor", () => {
       jest.mocked(navigator.clipboard.writeText).mockRejectedValue(new Error("denied"));
     }
     renderEditor({ response: savedResponse });
+    fireEvent.change(textarea(), { target: { value: "Unsaved draft must not be copied" } });
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "Copy saved response" })),
     );
+    if (kind === "rejected") {
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Persisted response");
+    }
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "We couldn't copy the saved response. Select the text and copy it manually.",
+      "We couldn't copy the saved response. Please try again.",
     );
+    expect(textarea()).toHaveValue("Unsaved draft must not be copied");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
@@ -231,9 +236,12 @@ describe("ResponseEditor", () => {
     expect(onDelete).not.toHaveBeenCalled();
   });
 
-  test("keeps confirmation open for retry and prevents duplicate deletes after rejection", async () => {
-    const onDelete = jest.fn().mockRejectedValue(new Error("database detail"));
+  test("keeps the draft and confirmation open when deletion may have succeeded but reconciliation rejects", async () => {
+    const onDelete = jest
+      .fn()
+      .mockRejectedValue(new Error("server deleted but controller reconciliation failed"));
     renderEditor({ response: savedResponse, onDelete });
+    fireEvent.change(textarea(), { target: { value: "Unsaved draft to preserve" } });
     fireEvent.click(screen.getByRole("button", { name: "Delete response" }));
     const dialog = screen.getByRole("dialog", { name: "Delete saved response?" });
     const confirm = within(dialog).getByRole("button", { name: "Delete response" });
@@ -243,8 +251,9 @@ describe("ResponseEditor", () => {
     });
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(dialog).toHaveAttribute("open");
+    expect(textarea()).toHaveValue("Unsaved draft to preserve");
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      "We couldn't delete the response. It is still saved. Please try again.",
+      "We couldn't confirm deletion. Refresh to verify whether the response is still saved.",
     );
   });
 
@@ -320,7 +329,7 @@ describe("ResponseEditor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Copy saved response" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't copy the saved response. Select the text and copy it manually.",
+      "We couldn't copy the saved response. Please try again.",
     );
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Copy saved response" })).toBeEnabled();
@@ -359,7 +368,7 @@ describe("ResponseEditor", () => {
       }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't delete the response. It is still saved. Please try again.",
+      "We couldn't confirm deletion. Refresh to verify whether the response is still saved.",
     );
     const retryDialog = screen.getByRole("dialog", { name: "Delete saved response?" });
     expect(within(retryDialog).getByRole("button", { name: "Delete response" })).toBeEnabled();

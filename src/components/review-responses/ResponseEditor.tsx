@@ -209,9 +209,7 @@ function ResponseEditorContent({
       }
     } catch {
       if (mounted.current && epoch === identityEpoch.current) {
-        setActionError(
-          "We couldn't copy the saved response. Select the text and copy it manually.",
-        );
+        setActionError("We couldn't copy the saved response. Please try again.");
       }
     } finally {
       copyInFlight.current = false;
@@ -235,7 +233,9 @@ function ResponseEditorContent({
       }
     } catch {
       if (mounted.current && epoch === identityEpoch.current) {
-        setActionError("We couldn't delete the response. It is still saved. Please try again.");
+        setActionError(
+          "We couldn't confirm deletion. Refresh to verify whether the response is still saved.",
+        );
       }
     } finally {
       deleteInFlight.current = false;
