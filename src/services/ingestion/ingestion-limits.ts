@@ -2,7 +2,7 @@ import "server-only";
 import { ingestionErrorMessage } from "./ingestion-state";
 
 export const MAX_PROVIDER_RESULT_BYTES = 2 * 1024 * 1024;
-export const MAX_INGESTED_REVIEWS = 30;
+export const MAX_INGESTED_REVIEWS = 50;
 
 export class IngestionLimitError extends Error {
   constructor(readonly code: "INGESTION_START_LIMIT" | "INGESTION_RESULT_LIMIT") {

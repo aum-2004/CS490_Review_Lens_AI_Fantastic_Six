@@ -48,7 +48,7 @@ from generate_series(1, 90) n;
 grant select on seed to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- Seed 100 reviews on A1: a 30-review first collection (the provider limit), then 60 reviews with
+-- Seed 100 reviews on A1: a 30-review first collection (below the current provider limit), then 60 reviews with
 -- ids and 10 without through the owner review API. Same source ids on A2 and B1 for isolation.
 -- ---------------------------------------------------------------------------------------------
 select (public.reserve_ingestion_attempt(:'a1', :'owner_a')->'attempt'->>'id') as initial_attempt \gset

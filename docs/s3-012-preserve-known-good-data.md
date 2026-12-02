@@ -54,7 +54,7 @@ row, and Q&A history are unchanged.
 | Recording errors three times                                             | Unrecorded; `SUBMISSION_UNCERTAIN` after the 60 s window (fails closed)                               | Held, then billing hold                                                        | Counted      | `500 REINGEST_START_FAILED`                                  |
 | Provider job failed, empty result, all rows invalid, identity mismatch   | `failed`, `INGESTION_FAILED` / `NO_REVIEWS` / `SOURCE_IDENTITY_UNVERIFIED`                            | Released                                                                       | Counted      | `200` summary, `state: "failed"`                             |
 | Result lookup timeout, provider unavailable, malformed provider response | Still `processing` (the paid job may still deliver)                                                   | Held; the next status check retries; 4 h window → `RESULT_WINDOW_EXPIRED` hold | Counted once | `503` with the fixed message for the code                    |
-| Result over the 30-review limit                                          | Still `processing` (existing design: the team reconciles it)                                          | As above                                                                       | Counted once | `503 INGESTION_RESULT_LIMIT`                                 |
+| Result over the 50-review limit                                          | Still `processing` (existing design: the team reconciles it)                                          | As above                                                                       | Counted once | `503 INGESTION_RESULT_LIMIT`                                 |
 | Database error during the merge (any row)                                | Still `processing`; every row written earlier in the call is rolled back                              | Held; the next status check retries the whole completion                       | Counted once | `500 INGESTION_REFRESH_FAILED`                               |
 | Recording a lookup failure errors                                        | Still `processing`; the next status check records it                                                  | Held until then                                                                | Counted once | `500 INGESTION_REFRESH_FAILED`                               |
 | Browser request aborted or the user leaves                               | Unaffected: the server finishes the reservation and the provider job continues                        | Unaffected                                                                     | Counted      | Dropped by the browser (no banner, redirect, or reload)      |
@@ -127,7 +127,7 @@ the conservative "Failed".
   from `get_review_summary`, the last successful attempt, the target row, Q&A history, and another
   target's reviews. Failures covered:
   - an error mid-merge, with the control step;
-  - refused completions (identity mismatch, over the 30-review limit);
+  - refused completions (identity mismatch, over the 50-review limit);
   - a transient lookup code, which is not recorded;
   - failure recordings that themselves error;
   - a recorded `INGESTION_FAILED`, and a replay of it;

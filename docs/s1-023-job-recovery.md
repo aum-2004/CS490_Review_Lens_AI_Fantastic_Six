@@ -56,11 +56,14 @@ protection is not claimed by this implementation; keep INGESTION_ENABLED off unt
 that decision and the other live-use prerequisites are satisfied.
 
 Provider result bodies are streamed with a 2 MiB ceiling. Completion accepts at
-most 30 reviews, bounded review fields and metadata, and a bounded business identity;
+most 50 reviews, bounded review fields and metadata, and a bounded business identity;
 the completion RPC independently enforces limits before inserting anything.
 Metadata uses a 16 KiB compact JSON application limit and a 32 KiB jsonb::text SQL
 allowance so PostgreSQL's rendering spaces do not reject an application-valid
 batch. The remaining count/field guards are unchanged.
+The review count was raised from 30 to 50 by forward migration
+`20261201130000_raise_ingestion_review_limit_to_50.sql`; all existing size, field,
+identity, ownership and transaction checks remain in force.
 INGESTION_RESULT_LIMIT preserves the accepted binding and submission hold and saves
 no partial batch. Investigate the provider result and storage limits with the project
 team; starting another paid job is not a recovery step.

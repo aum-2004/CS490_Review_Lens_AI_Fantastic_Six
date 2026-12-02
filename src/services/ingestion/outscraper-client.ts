@@ -85,7 +85,7 @@ export async function startOutscraperExtraction(
   const url = new URL(OUTSCRAPER_URL);
 
   url.searchParams.set("query", normalizedQuery.value);
-  url.searchParams.set("reviewsLimit", "30");
+  url.searchParams.set("reviewsLimit", String(MAX_INGESTED_REVIEWS));
   url.searchParams.set("sort", "most_relevant");
   url.searchParams.set("ignoreEmpty", "true");
   url.searchParams.set("async", "true");

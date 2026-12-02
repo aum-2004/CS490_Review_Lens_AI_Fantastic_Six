@@ -22,7 +22,7 @@ subset from the dataset represented by the ingestion summary.
 
 The initial policy supports at most **100 reviews** and **32,768 UTF-8 bytes** of
 serialized evidence, including target identification and JSON framing/escaping.
-Current provider ingestion caps one completed run at 30 reviews, but imported or
+Current provider ingestion caps one completed run at 50 reviews, but imported or
 older datasets may be larger. Every otherwise valid dataset must still fit the
 byte budget. Limits are application constants, not browser-controlled options.
 
