@@ -21,6 +21,8 @@ Current endpoints:
 | POST   | `/api/analysis-targets`                              | Creates a target owned by the verified session user.                                                      | S1-011         |
 | GET    | `/api/analysis-targets`                              | Lists up to 200 owned targets with authoritative ingestion status.                                        | S1-017/023     |
 | GET    | `/api/analysis-targets/[targetId]/reviews`           | Lists the reviews of a target the user owns.                                                              | S1-013         |
+| GET    | `/api/analysis-targets/[targetId]/reviews/export`    | Downloads the complete persisted review dataset for an owned target as CSV.                               | S3-017         |
+| GET    | `/api/analysis-targets/[targetId]/export`            | Downloads the owned analysis as Markdown (see `docs/s3-018-markdown-export.md`).                          | S3-018         |
 | POST   | `/api/analysis-targets/[targetId]/reviews`           | Saves 1–100 reviews under a target the user owns.                                                         | S1-013         |
 | POST   | `/api/analysis-targets/[targetId]/ingestion`         | Starts asynchronous ingestion for an owned target using its stored Place ID or validated Google Maps URL. | S1-019         |
 | GET    | `/api/analysis-targets/[targetId]/ingestion`         | Reads the owned target's durable ingestion status without provider calls.                                 | S1-023         |
@@ -28,6 +30,7 @@ Current endpoints:
 | POST   | `/api/ingestion/provider-callback/[attemptId]`       | Recovers a binding after verifying provider-body and per-attempt signatures; no review persistence.       | S1-023         |
 | POST   | `/api/analysis-targets/[targetId]/questions`         | Answers a question from the owned target's reviews and saves the exchange to its Q&A history.             | S2-011, S3-006 |
 | GET    | `/api/analysis-targets/[targetId]/questions`         | Lists the owned target's saved Q&A history, oldest first (see `docs/s3-006-persist-qa-history.md`).       | S3-006         |
+| DELETE | `/api/analysis-targets/[targetId]/questions`         | Clears only the owned target's Q&A history (see `docs/s3-008-clear-qa-history.md`).                       | S3-008         |
 | POST   | `/api/analysis-targets/[targetId]/save-as`           | Copies an owned analysis, its reviews and its ingestion summary into a new analysis with a new name.      | S3-003         |
 
 `POST /api/analysis-targets/[targetId]/ingestion` is disabled by default. It returns HTTP `503`
@@ -66,6 +69,20 @@ reviews (new IDs) and the last successful ingestion summary, and never writes th
 returns `201` with the new analysis; missing, foreign and malformed IDs return `404
 TARGET_NOT_FOUND`; an owner with 200 analyses gets `409 ANALYSIS_LIMIT` (this cap applies to Save As only). Q&A history is not
 copied. See `docs/s3-003-save-as.md`.
+
+`GET .../reviews/export` authenticates and checks target ownership, then uses the authorized review
+service and session-scoped review store to read every saved review page before building a CSV
+attachment named from the persisted analysis name (for example,
+`blue-bottle-mint-plaza-reviews.csv`). The Markdown route uses the same safe filename generator and
+the `-analysis.md` suffix. Both filenames reflect a later analysis rename. Any failed page returns the standard safe JSON error response; the endpoint never
+streams a partial export. The CSV contains rating, review text, source date, reviewer name, source
+review ID, and source URL. Missing optional values are blank, all cells use CSV quoting, and
+potential formula markers (ASCII `=`, `+`, `-`, `@` and full-width `＝`, `＋`, `－`, `＠`) receive an
+apostrophe prefix even after leading whitespace, tabs, control characters, or invisible Unicode
+formatting characters. The apostrophe is added to exported cell text only; this export-time mitigation does not modify persisted values and does not
+guarantee universal spreadsheet safety: programs and locales interpret CSV differently, and some
+applications may alter escaping when CSV files are saved and reopened. Export is read-only and
+includes the target's full persisted dataset independently of in-memory UI filters.
 
 ### Target child routes (S1-013)
 
@@ -149,6 +166,14 @@ owned target that already has a successful one. Details: `docs/s3-009-reingest-e
   refund. Save As copy rows (S3-003) made no provider request and are not counted.
 - **Merge-only:** completion goes through `finish_ingestion_attempt` → `merge_target_reviews`
   (S3-011). Reviews missing from a later response stay; no refresh removes or deactivates a review.
+- **Failed refreshes (S3-012):** a failure never writes, rewrites, or removes a review, and never
+  changes the last successful attempt. The completion is one transaction, so an error part-way
+  through the merge rolls back every row (`500 INGESTION_REFRESH_FAILED` from the status
+  endpoint; the attempt stays `processing` and the next status check retries). An empty provider
+  result is a failed attempt (`NO_REVIEWS`), never an empty success. Failed attempts are recorded
+  with `attempt_kind = 'reingest'` and count toward the daily limit. Recording a submission
+  failure is retried (never the provider request). Error bodies stay the fixed
+  `{ code, message }` shape. Details: `docs/s3-012-preserve-known-good-data.md`.
 - **Progress and retry:** progress uses the existing `POST .../ingestion/refresh` and
   `GET .../ingestion`. After a failed refresh, the workspace's "Retry refresh" and the Ingestion
   panel's "Try again" both call this endpoint; a failed first collection still retries through

@@ -194,6 +194,14 @@ export function IngestionPanel({
             : "0 records were skipped."}
         </p>
       )}
+      {/* S3-010: saved_count counts only new rows (S3-011), so a refresh that returned reviews
+          already collected can save 0 while the current dataset still holds all of them. */}
+      {summary?.state === "succeeded" && !pending && (
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Only reviews new to this target&apos;s dataset count as saved. Reviews already collected
+          are kept and not counted again.
+        </p>
+      )}
       {summary?.state === "succeeded" && summary.skippedCount > 0 && !pending && (
         <p className="max-w-prose text-sm text-muted-foreground">
           Ingestion partially succeeded for {targetName}. Only saved reviews are included in this

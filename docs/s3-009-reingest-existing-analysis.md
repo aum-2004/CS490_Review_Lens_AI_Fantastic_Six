@@ -327,8 +327,9 @@ version as applied without executing it.
 
 ## Known limitations
 
-- The header badge still describes the **latest** attempt, so after a failed refresh it shows
-  "Failed" while the dataset is intact. The refresh card and the Ingestion panel explain this.
+- The header badge describes the **latest** attempt. Since S3-012 a failed refresh of an existing
+  dataset reads "Refresh failed" there (and on the summary card), not "Failed"; the Ingestion panel
+  still shows the attempt as "Failed". See `docs/s3-012-preserve-known-good-data.md`.
 - No browser scenario starts a refresh: a real start calls the provider client, which the fixture
   server does not stub. The flow is covered by unit and DB tests.
 - The API README documents the endpoint in its own section rather than as a row of the route

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const bakery = "/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 const coffee = "/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -71,4 +72,47 @@ test("switching workspace targets resets applied filters and shows only the new 
     "Saved review for A coffee shop",
   );
   await expect(page.getByRole("main")).not.toContainText("Saved review for A bakery");
+});
+
+test("filters affect only the preview and target switching scopes CSV exports", async ({
+  page,
+}) => {
+  await login(page);
+  const filters = page.getByRole("form", { name: "Review filters" });
+  await filters.getByLabel("Minimum rating").fill("5");
+  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("0 matching reviews")).toBeVisible();
+
+  const bakeryExport = page.getByRole("link", { name: "Export reviews as CSV" });
+  await expect(bakeryExport).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/reviews/export",
+  );
+  const [bakeryDownload] = await Promise.all([page.waitForEvent("download"), bakeryExport.click()]);
+  expect(bakeryDownload.suggestedFilename()).toBe("a-bakery-reviews.csv");
+  const bakeryPath = await bakeryDownload.path();
+  if (!bakeryPath) throw new Error("The bakery CSV download was not saved.");
+  const bakeryCsv = await readFile(bakeryPath, "utf8");
+  expect(bakeryCsv).toContain('"4","Saved review for A bakery"');
+  expect(bakeryCsv).not.toContain("Saved review for A coffee shop");
+
+  await page.getByRole("button", { name: /^Switch target:/ }).click();
+  await page
+    .getByRole("navigation", { name: "Switch analysis target" })
+    .getByRole("link", { name: /^A coffee shop/ })
+    .click();
+  await expect(page).toHaveURL(coffee);
+
+  const coffeeExport = page.getByRole("link", { name: "Export reviews as CSV" });
+  await expect(coffeeExport).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1/reviews/export",
+  );
+  const [coffeeDownload] = await Promise.all([page.waitForEvent("download"), coffeeExport.click()]);
+  expect(coffeeDownload.suggestedFilename()).toBe("a-coffee-shop-reviews.csv");
+  const coffeePath = await coffeeDownload.path();
+  if (!coffeePath) throw new Error("The coffee CSV download was not saved.");
+  const coffeeCsv = await readFile(coffeePath, "utf8");
+  expect(coffeeCsv).toContain('"4","Saved review for A coffee shop"');
+  expect(coffeeCsv).not.toContain("Saved review for A bakery");
 });

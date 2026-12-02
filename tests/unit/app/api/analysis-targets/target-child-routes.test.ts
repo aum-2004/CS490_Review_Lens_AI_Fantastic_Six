@@ -7,6 +7,9 @@ import { NextRequest } from "next/server";
 
 import * as ingestionRoute from "@/app/api/analysis-targets/[targetId]/ingestion/route";
 import * as ingestionRefreshRoute from "@/app/api/analysis-targets/[targetId]/ingestion/refresh/route";
+import * as analysisExportRoute from "@/app/api/analysis-targets/[targetId]/export/route";
+import * as questionsRoute from "@/app/api/analysis-targets/[targetId]/questions/route";
+import * as reviewsExportRoute from "@/app/api/analysis-targets/[targetId]/reviews/export/route";
 import {
   MAX_REQUEST_BODY_BYTES,
   MAX_REVIEW_DATE_CHARS,
@@ -87,15 +90,20 @@ function reviewRow(id: string, targetId: string, text: string): Row {
  * Minimal in-memory stand-in for the supabase-js query builder and review insertion RPC. It
  * applies eq filters, so the repository's owner_id filter behaves as it does against Supabase.
  */
-function useDatabase() {
+function useDatabase(
+  options: { reviewCount?: number; failReviewPageAt?: number; failTables?: string[] } = {},
+) {
   const tables: Record<string, Row[]> = {
     analysis_targets: [
       targetRow(TARGET_A, USER_A.id, PLACE_ID_A),
       targetRow(TARGET_A_NO_SOURCE, USER_A.id, null),
       targetRow(TARGET_B, USER_B.id, null),
     ],
-    reviews: [reviewRow("r-a1", TARGET_A, "User A's existing review")],
+    reviews: Array.from({ length: options.reviewCount ?? 1 }, (_, index) =>
+      reviewRow(`r-a${index + 1}`, TARGET_A, `User A's existing review ${index + 1}`),
+    ),
     ingestion_attempts: [],
+    review_qa_exchanges: [],
   };
   let nextId = 1;
 
@@ -105,6 +113,17 @@ function useDatabase() {
     let window: [number, number] | undefined;
 
     const run = () => {
+      if (options.failTables?.includes(table)) {
+        return { data: null, error: { message: "synthetic table failure" } };
+      }
+      const rangeStart = window?.[0];
+      if (
+        table === "reviews" &&
+        rangeStart !== undefined &&
+        rangeStart === options.failReviewPageAt
+      ) {
+        return { data: null, error: { message: "synthetic page failure" } };
+      }
       if (pendingInsert) {
         const created = pendingInsert.map((row) => ({
           id: `r-new-${nextId++}`,
@@ -133,11 +152,15 @@ function useDatabase() {
         return query;
       },
       order: () => query,
+      limit: () => query,
       range: (start: number, end: number) => {
         window = [start, end];
         return query;
       },
-      maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
+      maybeSingle: async () => {
+        const result = run();
+        return { data: result.data?.[0] ?? null, error: result.error };
+      },
       then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
         Promise.resolve(run()).then(resolve, reject),
     };
@@ -145,6 +168,14 @@ function useDatabase() {
   });
 
   const rpc = jest.fn(async (name: string, args: { p_target_id: string; p_rows: Row[] }) => {
+    if (name === "clear_review_qa_history") {
+      // Models S3-008's RPC for the session owner: deletes only this target's history.
+      const before = tables.review_qa_exchanges.length;
+      tables.review_qa_exchanges = tables.review_qa_exchanges.filter(
+        (row) => row.analysis_target_id !== args.p_target_id,
+      );
+      return { data: before - tables.review_qa_exchanges.length, error: null };
+    }
     if (name !== "insert_reviews") {
       return { data: null, error: { message: `Unexpected RPC: ${name}` } };
     }
@@ -244,6 +275,11 @@ function request(path: string, method: string, body?: unknown) {
 const getReviews = (targetId: string, query = "") =>
   reviewsRoute.GET(
     request(`/api/analysis-targets/${targetId}/reviews${query}`, "GET"),
+    ctx(targetId) as never,
+  );
+const exportReviews = (targetId: string) =>
+  reviewsExportRoute.GET(
+    request(`/api/analysis-targets/${targetId}/reviews/export`, "GET"),
     ctx(targetId) as never,
   );
 const postReviews = (targetId: string, body: unknown) =>
@@ -349,6 +385,356 @@ describe("GET /api/analysis-targets/[targetId]/reviews", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "AUTH_REQUIRED" } });
+    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/analysis-targets/[targetId]/reviews/export", () => {
+  it("returns a header-only CSV for an owned target with no saved reviews", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 0 });
+
+    const response = await exportReviews(TARGET_A);
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe(
+      '"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n',
+    );
+  });
+
+  it("gives missing and malformed target ids the same safe response", async () => {
+    signInAs(USER_A);
+    useDatabase();
+
+    const responses = await Promise.all([
+      exportReviews(MISSING_TARGET),
+      exportReviews("not-a-uuid"),
+    ]);
+    const bodies = await Promise.all(responses.map((response) => response.json()));
+
+    expect(responses.map((response) => response.status)).toEqual([404, 404]);
+    expect(bodies).toEqual([NOT_FOUND_BODY, NOT_FOUND_BODY]);
+  });
+
+  it("exports the selected user's complete saved dataset with private download headers", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    tables.analysis_targets[0].name = "Blue Bottle Mint Plaza";
+    Object.assign(tables.reviews[0], {
+      review_date: "2026-11-02T03:04:05Z",
+      reviewer_name: "Alex Reviewer",
+      source_review_id: "source-review-1",
+      review_url: "https://reviews.example/source-review-1",
+    });
+    const savedReviewsBefore = structuredClone(tables.reviews);
+    const ingestionHistoryBefore = structuredClone(tables.ingestion_attempts);
+
+    const response = await exportReviews(TARGET_A);
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="blue-bottle-mint-plaza-reviews.csv"',
+    );
+    expect(csv).toContain(
+      '"4","User A\'s existing review 1","2026-11-02T03:04:05Z","Alex Reviewer","source-review-1","https://reviews.example/source-review-1"',
+    );
+    expect(csv).not.toContain("source_metadata");
+    expect(tables.reviews).toEqual(savedReviewsBefore);
+    expect(tables.ingestion_attempts).toEqual(ingestionHistoryBefore);
+
+    tables.analysis_targets[0].name = "💥";
+    const fallback = await exportReviews(TARGET_A);
+    expect(fallback.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="analysis-target-${TARGET_A}-reviews.csv"`,
+    );
+
+    tables.analysis_targets[0].name = "Renamed Mint Plaza";
+    const renamed = await exportReviews(TARGET_A);
+    expect(renamed.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="renamed-mint-plaza-reviews.csv"',
+    );
+  });
+
+  it("protects formula-like Unicode markers in exported text fields without changing stored values", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    Object.assign(tables.reviews[0], {
+      review_text: ' ＝HYPERLINK("https://attacker.invalid")',
+      reviewer_name: "\t＋SUM(1,1)",
+      source_review_id: " －1+1",
+      review_url: "\u2060＠SUM(1,1)",
+    });
+    const savedReviewsBefore = structuredClone(tables.reviews);
+
+    const response = await exportReviews(TARGET_A);
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="target-aaaa-reviews.csv"',
+    );
+    expect(csv).toBe(
+      '"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n' +
+        '"4","\' ＝HYPERLINK(""https://attacker.invalid"")","","\'\t＋SUM(1,1)","\' －1+1","\'\u2060＠SUM(1,1)"\r\n',
+    );
+    expect(tables.reviews).toEqual(savedReviewsBefore);
+  });
+
+  it("denies another user's target before querying saved reviews", async () => {
+    signInAs(USER_B);
+    const { tablesTouched } = useDatabase();
+
+    await expectNotFound(await exportReviews(TARGET_A));
+    expect(tablesTouched()).not.toContain("reviews");
+  });
+
+  it("exports more than one thousand persisted reviews without truncating the last page", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 1001 });
+
+    const response = await exportReviews(TARGET_A);
+    const csv = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(csv.split("\r\n")).toHaveLength(1003);
+    expect(csv).toContain('"4","User A\'s existing review 1001","","","",""');
+  });
+
+  it("returns an error response instead of a partial file when a database page fails", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 1001, failReviewPageAt: 1000 });
+
+    const response = await exportReviews(TARGET_A);
+    const body = await response.text();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    expect(body).toContain('"code":"REVIEWS_EXPORT_FAILED"');
+    expect(body).not.toContain("User A's existing review 1");
+  });
+
+  it("rejects an unauthenticated export before creating a database client", async () => {
+    signInAs(null);
+    useDatabase();
+
+    const response = await exportReviews(TARGET_A);
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "AUTH_REQUIRED" },
+    });
+    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+  });
+});
+
+const exportAnalysis = (targetId: string) =>
+  analysisExportRoute.GET(
+    request(`/api/analysis-targets/${targetId}/export`, "GET"),
+    ctx(targetId) as never,
+  );
+
+describe("GET /api/analysis-targets/[targetId]/export (S3-018 Markdown)", () => {
+  function seedAnalysis(tables: Record<string, Row[]>) {
+    tables.ingestion_attempts.push({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      analysis_target_id: TARGET_A,
+      owner_id: USER_A.id,
+      source_url: "https://www.google.com/maps/place/Example",
+      submitted_query: PLACE_ID_A,
+      query_kind: "place_id",
+      expected_place_id: PLACE_ID_A,
+      provider_request_id: "job-1",
+      status: "succeeded",
+      started_at: "2026-11-06T12:00:00Z",
+      finished_at: "2026-11-06T12:01:00Z",
+      saved_count: 1,
+      skipped_count: 0,
+      error_code: null,
+      identity_basis: "expected_place_id",
+      verified_identity: { businessName: "Example Bakery" },
+    });
+    tables.reviews.push(reviewRow("r-b1", TARGET_B, "User B's private review"));
+    tables.review_qa_exchanges.push(
+      {
+        id: "e-a1",
+        analysis_target_id: TARGET_A,
+        question: "What do people say?",
+        outcome: "answered",
+        answer: "They like it (r-a1).",
+        cited_review_ids: ["r-a1"],
+        created_at: "2026-11-07T10:00:00Z",
+      },
+      {
+        id: "e-b1",
+        analysis_target_id: TARGET_B,
+        question: "User B's private question",
+        outcome: "insufficient_evidence",
+        answer: "User B's private answer",
+        cited_review_ids: [],
+        created_at: "2026-11-07T10:00:00Z",
+      },
+    );
+  }
+
+  it("downloads the owned analysis as private Markdown without changing saved data", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    seedAnalysis(tables);
+    const before = structuredClone(tables);
+
+    const response = await exportAnalysis(TARGET_A);
+    const markdown = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="target-aaaa-analysis.md"',
+    );
+    expect(markdown).toContain(`# Target ${TARGET_A.slice(0, 4)}\n`);
+    expect(markdown).toContain("- **Source URL:** `https://www.google.com/maps/place/Example`");
+    expect(markdown).toContain("- **Latest collection:** Succeeded");
+    expect(markdown).toContain("- **Business name reported by the source:** Example Bakery");
+    expect(markdown).toContain("- **Saved reviews:** 1 review");
+    expect(markdown).toContain("### 1. What do people say?");
+    expect(markdown).toContain("**[1]** 4 out of 5\n\n> User A's existing review 1");
+    // S3-BR-030: nothing from User B's analysis.
+    expect(markdown).not.toContain("User B");
+    expect(tables).toEqual(before);
+
+    tables.analysis_targets[0].name = "💥";
+    const fallback = await exportAnalysis(TARGET_A);
+    expect(fallback.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="analysis-target-${TARGET_A}-analysis.md"`,
+    );
+
+    tables.analysis_targets[0].name = "Renamed Mint Plaza";
+    const renamed = await exportAnalysis(TARGET_A);
+    expect(renamed.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="renamed-mint-plaza-analysis.md"',
+    );
+  });
+
+  it("exports an analysis with no reviews, collection or history", async () => {
+    signInAs(USER_A);
+    useDatabase({ reviewCount: 0 });
+
+    const response = await exportAnalysis(TARGET_A);
+    const markdown = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(markdown).toContain("- **Latest collection:** Not collected yet");
+    expect(markdown).toContain("No reviews are saved for this analysis.");
+    expect(markdown).toContain("No Q&A history is saved for this analysis.");
+  });
+
+  it("summarizes the complete dataset when it spans more than one 1,000-review page", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase({ reviewCount: 1500 });
+    // Page 1 (reviews 1-1000) is rated 2 and page 2 (1001-1500) is rated 5: a read that stopped
+    // after the first page would report 1000 reviews averaging 2.0, and no date from page 2.
+    tables.reviews.forEach((row, index) => {
+      row.rating = index < 1000 ? 2 : 5;
+      row.review_date =
+        index === 0 ? "2026-01-05T00:00:00Z" : index === 1499 ? "2026-11-29T00:00:00Z" : null;
+    });
+    tables.review_qa_exchanges.push({
+      id: "e-a1",
+      analysis_target_id: TARGET_A,
+      question: "What do recent reviews say?",
+      outcome: "answered",
+      answer: "Recent reviews are positive (r-a1500).",
+      cited_review_ids: ["r-a1500"],
+      created_at: "2026-11-30T10:00:00Z",
+    });
+
+    const response = await exportAnalysis(TARGET_A);
+    const markdown = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(markdown).toContain("- **Saved reviews:** 1500 reviews");
+    expect(markdown).toContain("- **Average rating:** 3.0 out of 5");
+    expect(markdown).toContain("- **Review dates:** 2026-01-05 to 2026-11-29");
+    // A review cited from the second page resolves as evidence, not as unavailable.
+    expect(markdown).toContain(
+      "**[1]** 5 out of 5 · 2026-11-29\n\n> User A's existing review 1500",
+    );
+  });
+
+  it("exports no Q&A history after the history is cleared (S3-008)", async () => {
+    signInAs(USER_A);
+    const { tables } = useDatabase();
+    seedAnalysis(tables);
+    expect(await (await exportAnalysis(TARGET_A)).text()).toContain("### 1. What do people say?");
+
+    const cleared = await questionsRoute.DELETE(
+      request(`/api/analysis-targets/${TARGET_A}/questions`, "DELETE"),
+      ctx(TARGET_A) as never,
+    );
+    expect(cleared.status).toBe(200);
+    const markdown = await (await exportAnalysis(TARGET_A)).text();
+
+    expect(markdown).toContain("## Q&A history\n\nNo Q&A history is saved for this analysis.\n");
+    expect(markdown).not.toContain("What do people say?");
+    expect(markdown).not.toContain("Supporting reviews");
+    // Clearing keeps the analysis, its source, ingestion summary and reviews (S3-BR-012).
+    expect(markdown).toContain("- **Latest collection:** Succeeded");
+    expect(markdown).toContain("- **Saved reviews:** 1 review");
+  });
+
+  it("gives missing and malformed target ids the same safe response", async () => {
+    signInAs(USER_A);
+    useDatabase();
+
+    await expectNotFound(await exportAnalysis(MISSING_TARGET));
+    await expectNotFound(await exportAnalysis("not-a-uuid"));
+  });
+
+  it("denies another user's analysis before reading any of its data", async () => {
+    signInAs(USER_B);
+    const { tables, tablesTouched } = useDatabase();
+    seedAnalysis(tables);
+
+    await expectNotFound(await exportAnalysis(TARGET_A));
+    expect(tablesTouched()).toEqual(["analysis_targets"]);
+  });
+
+  it.each([
+    ["the review dataset", { reviewCount: 1001, failReviewPageAt: 1000 }],
+    ["the Q&A history", { failTables: ["review_qa_exchanges"] }],
+    ["the ingestion summary", { failTables: ["latest_ingestion_attempts"] }],
+  ])("returns an error instead of a partial file when %s cannot be read", async (_, options) => {
+    signInAs(USER_A);
+    const { tables } = useDatabase(options);
+    seedAnalysis(tables);
+
+    const response = await exportAnalysis(TARGET_A);
+    const body = await response.text();
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    expect(response.headers.get("Content-Disposition")).toBeNull();
+    expect(JSON.parse(body)).toEqual({
+      success: false,
+      error: {
+        code: "ANALYSIS_EXPORT_FAILED",
+        message: "We couldn't export this analysis. Please try again.",
+      },
+    });
+  });
+
+  it("rejects an unauthenticated export before creating a database client", async () => {
+    signInAs(null);
+    useDatabase();
+
+    const response = await exportAnalysis(TARGET_A);
+
+    expect(response.status).toBe(401);
     expect(createSupabaseServerClient).not.toHaveBeenCalled();
   });
 });

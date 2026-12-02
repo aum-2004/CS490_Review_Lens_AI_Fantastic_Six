@@ -17,6 +17,8 @@ const config: Config = {
   coverageProvider: "v8",
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
+    // marked (S3-018 renderer test) exports only an ES module; Jest loads its UMD build instead.
+    "^marked$": "<rootDir>/node_modules/marked/lib/marked.umd.js",
   },
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
   testEnvironment: "jsdom",
