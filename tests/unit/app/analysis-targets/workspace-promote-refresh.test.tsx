@@ -2,6 +2,9 @@ import { Activity, type ReactNode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+
+// Response list loading is independent of these ingestion/Q&A transport fixtures.
+jest.mock("@/lib/api/review-responses", () => ({ loadReviewResponses: async () => [] }));
 import { requirePageUser } from "@/services/auth/access-control";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getOwnedTargetOrThrow } from "@/services/analysis-targets/target-ownership";

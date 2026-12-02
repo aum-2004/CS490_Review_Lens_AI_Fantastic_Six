@@ -3,6 +3,10 @@ import { listAnalysisTargets } from "@/services/analysis-targets/list-analysis-t
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
 
+// Response HTTP behavior has its own integration suite; keep this suite's fetch fixtures scoped
+// to Q&A and ingestion rather than consuming them for the independent response list.
+jest.mock("@/lib/api/review-responses", () => ({ loadReviewResponses: async () => [] }));
+
 // Workspace assertions exercise its props/collection state; history has dedicated integration tests.
 jest.mock("@/components/reviews/QaHistory", () => ({ QaHistory: () => null }));
 import { requirePageUser } from "@/services/auth/access-control";
