@@ -5,7 +5,7 @@
 - **Story:** S3-G-003 — Authenticated Review Response Lifecycle API (#154), Feature G
 - **Tool:** Claude Code (Claude Opus 5.5)
 - **Branch:** `feature/S3-G-003-response-api` (stacked on S3-G-001, #159)
-- **Pull request:** see the PR that adds this file
+- **Pull request:** [#163](https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six/pull/163)
 
 ## Transcript scope and redaction
 
