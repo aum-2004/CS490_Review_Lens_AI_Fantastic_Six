@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { loadQaHistory, type SavedQaExchange } from "@/lib/api/qa-history";
 import { ReviewQuestionError } from "@/lib/api/review-questions";
 import { buildCitationView, type CitableReview } from "@/lib/qa/citations";
-import { SupportingReviews } from "./SupportingReviews";
+import { CitedAnswer } from "./CitedAnswer";
 
 type Props = {
   targetId: string;
@@ -132,9 +132,10 @@ export function QaHistory({
                           ? "Insufficient review evidence"
                           : "Outside the active reviews"}
                     </p>
-                    <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
-                    {exchange.outcome === "answered" && (
-                      <SupportingReviews citations={view.citations} />
+                    {exchange.outcome === "answered" ? (
+                      <CitedAnswer view={view} />
+                    ) : (
+                      <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
                     )}
                   </div>
                 </details>
