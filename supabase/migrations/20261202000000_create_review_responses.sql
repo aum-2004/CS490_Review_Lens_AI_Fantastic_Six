@@ -1,22 +1,25 @@
--- S3-G-001: Persist review responses securely. Design: docs/s3-g-001-response-persistence.md.
+-- S3-G-001 (#152): Persist review responses securely.
+-- Contract: docs/s3-feature-g-business-response-manager.md (S3-G-000, #151).
+-- Design and test vectors: docs/s3-g-001-response-persistence.md.
 --
 -- One manually written response per persisted review (G-BR-004). A response belongs to exactly one
 -- review of exactly one AnalysisTarget and inherits that target's owner, the same way reviews and
--- Q&A history do (G-BR-001/002/003). Nothing here generates, posts, or copies responses: they are
--- private workflow records (no AI, provider, or Google Business Profile involvement).
+-- Q&A history do (G-BR-001/002/003). Nothing here generates, posts, or copies responses.
 --
--- Invariants enforced by the database, whatever the caller:
+-- Invariants enforced by the database, whatever the caller (including direct Data API writes):
 --   * Same-target association: (analysis_target_id, review_id) is a composite foreign key to
---     reviews (analysis_target_id, id), so a response can never point at a review of another
---     analysis or account. Deleting the review (only possible through deleting its analysis)
---     cascades to the response (G-BR-010). Deleting a response never touches the review.
---   * One response per review: unique (analysis_target_id, review_id), equivalent to unique
---     review_id given the foreign key, and enforced by the index under concurrent inserts.
+--     reviews (analysis_target_id, id) ON DELETE CASCADE, so a response can never point at a review
+--     of another analysis or account, and deleting an analysis removes its responses (G-BR-010).
+--     Deleting a response never touches the review.
+--   * One response per review: unique (analysis_target_id, review_id). Because of the foreign key
+--     this is exactly "review_id is globally unique"; see the key's comment for why the key is
+--     composite (approved deviation, security review of #159).
 --   * Immutable identity: id, analysis_target_id, review_id and created_at never change.
---   * Lifecycle (G-BR-006/007): status is draft, ready_to_post, or manually_posted. Every new
---     response starts as draft. Changing the text returns it to draft; a status-only change or a
---     same-text save keeps the status. created_at and updated_at are database time.
---   * Text (G-BR-005): stored only in canonical form, see the response_text constraints below.
+--   * Lifecycle (G-BR-006/007): draft, ready_to_post or manually_posted. New responses start as
+--     draft. A change to the normalized text resets the status to draft; a status-only change or a
+--     same-normalized-text save keeps it. created_at and updated_at are database time.
+--   * Text (G-BR-005): the shared ordered rules, applied by the trigger below; the CHECK
+--     constraints re-assert the same rules on the stored value.
 --
 -- Browser access is direct table access under RLS (no SECURITY DEFINER function): authenticated
 -- may SELECT, INSERT only (analysis_target_id, review_id, response_text), UPDATE only
@@ -61,43 +64,47 @@ create table public.review_responses (
   ),
   constraint review_responses_timestamps_ordered check (updated_at >= created_at),
 
-  -- G-BR-005 canonical text. The application normalizes first (CRLF/CR -> LF, NFC, trim) and then
-  -- validates; the database rejects anything not already in that form, so direct API writes cannot
-  -- store a variant. Length is in Unicode code points.
-  constraint review_responses_text_length check (char_length(response_text) <= 4000),
-  constraint review_responses_text_nfc check (response_text is nfc normalized),
-  -- Same whitespace set as JavaScript String.prototype.trim (and the analysis-name rule).
+  -- G-BR-005 on the stored (normalized) value. The trigger normalizes and reports these same
+  -- constraint names in the contract's order; the checks keep the invariant even if the trigger
+  -- does not fire (for example session_replication_role = replica).
+  -- Step 2: no control in U+0001..U+001F other than TAB, LF and CR; nothing in U+007F..U+009F.
+  constraint review_responses_text_allowed_characters check (
+    response_text !~ U&'[\0001-\0008\000B\000C\000E-\001F\007F-\009F]'
+  ),
+  -- Step 3: stored text is trimmed of the shared whitespace set (the same set as below).
   constraint review_responses_text_trimmed check (
     response_text = pg_catalog.btrim(response_text, U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF')
   ),
-  -- The analysis-name unsafe set (controls and format characters other than ZWNJ/ZWJ), except
-  -- that TAB and LF are allowed inside a multi-line response. CR is rejected: line breaks are LF.
-  constraint review_responses_text_allowed_characters check (
-    response_text !~ U&'[\0001-\0008\000B-\001F\007F-\009F\00AD\0600-\0605\061C\06DD\070F\0890-\0891\08E2\180E\200B\200E-\200F\202A-\202E\2060-\2064\2066-\206F\FEFF\FFF9-\FFFB\+0110BD\+0110CD\+013430-\+01343F\+01BCA0-\+01BCA3\+01D173-\+01D17A\+0E0001\+0E0020-\+0E007F]'
+  -- Step 4: 1..4,000 Unicode code points.
+  constraint review_responses_text_length check (
+    pg_catalog.char_length(response_text) between 1 and 4000
   ),
-  -- At least one character outside whitespace, Default_Ignorable_Code_Point and Cf (the same
-  -- "not invisible-only" set as analysis names), so blank or invisible-only text is rejected.
+  -- Step 5: at least one code point outside the whitespace set plus U+200B, U+200C, U+200D,
+  -- U+2060 and U+FEFF. Those invisibles are kept when visible content is present.
   constraint review_responses_text_visible check (
-    response_text ~ U&'[^\0009-\000D\0020\00A0\00AD\034F\0600-\0605\061C\06DD\070F\0890-\0891\08E2\115F-\1160\1680\17B4-\17B5\180B-\180F\2000-\200F\2028-\202F\205F-\206F\3000\3164\FE00-\FE0F\FEFF\FFA0\FFF0-\FFFB\+0110BD\+0110CD\+013430-\+01343F\+01BCA0-\+01BCA3\+01D173-\+01D17A\+0E0000-\+0E0FFF]'
+    response_text ~ U&'[^\0009-\000D\0020\00A0\1680\2000-\200D\2028\2029\202F\205F\2060\3000\FEFF]'
   )
 );
 
 comment on table public.review_responses is
   'S3-G-001: manually written responses to persisted reviews, one per review. Ownership is '
   'inherited from the AnalysisTarget. Private workflow records: never generated or posted by ReviewLens.';
+comment on column public.review_responses.response_text is
+  'Normalized response text (G-BR-005): leading/trailing shared whitespace removed, nothing else '
+  'changed (no NFC, no internal whitespace changes).';
 comment on column public.review_responses.status is
-  'draft | ready_to_post | manually_posted. Every response starts as draft; a text change returns '
-  'it to draft. manually_posted is the user''s own record, not an external posting.';
+  'draft | ready_to_post | manually_posted. Every response starts as draft; a normalized text change '
+  'returns it to draft. manually_posted is user-reported only, never externally verified (G-BR-013).';
 comment on column public.review_responses.updated_at is
   'Database time of the last change to response_text or status; unchanged by a no-op save.';
 
--- Lists, status filters and status counts within one analysis (G-BR-013, G-BR-015).
-create index review_responses_target_status_idx
-  on public.review_responses (analysis_target_id, status);
+-- Target listing in stable (created_at, id) keyset order for S3-G-003 cursor pagination.
+create index review_responses_target_created_id_idx
+  on public.review_responses (analysis_target_id, created_at, id);
 
--- Lifecycle trigger. Invoker rights: it reads nothing and only checks/sets the row being written,
--- so it cannot widen access. Column grants already stop browser roles from writing the protected
--- columns; this also holds for the table owner and any privileged role.
+-- Lifecycle and text trigger. Invoker rights: it reads no other table and only checks or sets the
+-- row being written, so it cannot widen access. Column grants already stop browser roles from
+-- writing the protected columns; this also holds for the table owner and any privileged role.
 create function public.review_responses_maintain()
 returns trigger
 language plpgsql
@@ -105,6 +112,31 @@ security invoker
 set search_path = ''
 as $$
 begin
+  -- G-BR-005, in the contract's order. Step 1 (a string): NULL is left to the NOT NULL constraint.
+  -- NUL and unpaired surrogates cannot exist in PostgreSQL text; the API rejects them (S3-G-003).
+  if new.response_text is not null then
+    -- Step 2, before trimming: VT and FF stay invalid even at the start or end.
+    if new.response_text ~ U&'[\0001-\0008\000B\000C\000E-\001F\007F-\009F]' then
+      raise exception 'REVIEW_RESPONSE_TEXT_INVALID'
+        using errcode = '23514', constraint = 'review_responses_text_allowed_characters',
+          schema = 'public', table = 'review_responses';
+    end if;
+    -- Step 3: the only normalization is trimming the shared whitespace set.
+    new.response_text := pg_catalog.btrim(new.response_text, U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF');
+    -- Step 4: 1..4,000 code points after normalization.
+    if pg_catalog.char_length(new.response_text) not between 1 and 4000 then
+      raise exception 'REVIEW_RESPONSE_TEXT_INVALID'
+        using errcode = '23514', constraint = 'review_responses_text_length',
+          schema = 'public', table = 'review_responses';
+    end if;
+    -- Step 5: not only whitespace and format invisibles.
+    if new.response_text !~ U&'[^\0009-\000D\0020\00A0\1680\2000-\200D\2028\2029\202F\205F\2060\3000\FEFF]' then
+      raise exception 'REVIEW_RESPONSE_TEXT_INVALID'
+        using errcode = '23514', constraint = 'review_responses_text_visible',
+          schema = 'public', table = 'review_responses';
+    end if;
+  end if;
+
   if tg_op = 'INSERT' then
     if new.status is distinct from 'draft' then
       raise exception 'REVIEW_RESPONSE_MUST_START_DRAFT' using errcode = 'P0001';
@@ -119,6 +151,7 @@ begin
     raise exception 'REVIEW_RESPONSE_IDENTITY_IMMUTABLE' using errcode = 'P0001';
   end if;
 
+  -- Compares normalized new text with the stored (already normalized) text.
   if new.response_text is distinct from old.response_text then
     new.status := 'draft';
   end if;
@@ -134,8 +167,9 @@ end
 $$;
 
 comment on function public.review_responses_maintain() is
-  'S3-G-001 lifecycle: new responses start as draft with database timestamps; identity is '
-  'immutable; a text change resets status to draft; updated_at moves only when text or status change.';
+  'S3-G-001: applies the G-BR-005 ordered text rules (trim-only normalization); new responses start '
+  'as draft with database timestamps; identity is immutable; a normalized text change resets status '
+  'to draft; updated_at moves only when text or status change.';
 
 revoke all on function public.review_responses_maintain() from public, anon, authenticated, service_role;
 

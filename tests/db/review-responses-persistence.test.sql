@@ -60,6 +60,86 @@ select pg_catalog.set_config('test.owner_a', :'owner_a', true), pg_catalog.set_c
   pg_catalog.set_config('test.r_b1', :'r_b1', true), pg_catalog.set_config('test.r_a2_free', :'r_a2_free', true) \gset
 
 -- ---------------------------------------------------------------------------------------------
+-- G-BR-005 text vectors, shared with S3-G-003's TypeScript validator (docs/s3-g-001-response-
+-- persistence.md lists the same rows). expected_constraint null = accepted and stored as
+-- expected_text; otherwise rejected with SQLSTATE 23514 and that constraint, on insert and update.
+-- NUL and unpaired surrogates cannot be represented in PostgreSQL text: S3-G-003 covers them.
+-- ---------------------------------------------------------------------------------------------
+create temporary table text_vectors (
+  ord integer generated always as identity primary key,
+  label text not null,
+  input text not null,
+  expected_text text,
+  expected_constraint text,
+  check ((expected_text is null) <> (expected_constraint is null))
+) on commit drop;
+grant select on text_vectors to authenticated;
+
+insert into text_vectors (label, input, expected_text, expected_constraint) values
+  -- Accepted. Only leading/trailing whitespace-set code points are removed.
+  ('plain text',                               'Thanks for visiting!',                        'Thanks for visiting!', null),
+  ('one code point (lower bound)',             'x',                                           'x', null),
+  ('spaces trimmed',                           '  Thanks!  ',                                 'Thanks!', null),
+  ('TAB, LF and CR trimmed at the edges',      E'\n\t\rThanks!\r\n',                          'Thanks!', null),
+  ('internal CRLF, LF and blank line kept',    E'Line one\r\nLine two\n\nLine three',         E'Line one\r\nLine two\n\nLine three', null),
+  ('internal lone CR kept',                    E'One\rTwo',                                   E'One\rTwo', null),
+  ('internal TAB kept',                        E'Item\tPrice',                                E'Item\tPrice', null),
+  ('internal whitespace not collapsed',        'a  b   c',                                    'a  b   c', null),
+  ('Unicode whitespace trimmed',               U&'\00A0\1680\2000\2005\200A\2028\2029\202F\205F\3000Hi\3000\00A0', 'Hi', null),
+  ('BOM trimmed at the edges',                 U&'\FEFFThanks\FEFF',                          'Thanks', null),
+  ('internal no-break space kept',             U&'a\00A0b',                                   U&'a\00A0b', null),
+  ('internal U+200B kept',                     U&'a\200Bb',                                   U&'a\200Bb', null),
+  ('internal U+200C kept',                     U&'a\200Cb',                                   U&'a\200Cb', null),
+  ('internal U+200D kept',                     U&'a\200Db',                                   U&'a\200Db', null),
+  ('internal U+2060 kept',                     U&'a\2060b',                                   U&'a\2060b', null),
+  ('internal U+FEFF kept',                     U&'a\FEFFb',                                   U&'a\FEFFb', null),
+  ('leading U+200B kept (not whitespace)',     U&'\200BHi',                                   U&'\200BHi', null),
+  ('trailing U+2060 kept (not whitespace)',    U&'Hi\2060',                                   U&'Hi\2060', null),
+  ('decomposed text not NFC-normalized',       U&'Cafe\0301',                                 U&'Cafe\0301', null),
+  ('precomposed text kept',                    U&'Caf\00E9',                                  U&'Caf\00E9', null),
+  ('Devanagari with combining marks',          U&'\0928\092E\0938\094D\0924\0947',            U&'\0928\092E\0938\094D\0924\0947', null),
+  ('Arabic (right-to-left) with a mark',       U&'\0634\0643\0631\0627\064B',                 U&'\0634\0643\0631\0627\064B', null),
+  ('emoji ZWJ sequence and VS16',              U&'Family \+01F468\200D\+01F469\200D\+01F467 \2764\FE0F', U&'Family \+01F468\200D\+01F469\200D\+01F467 \2764\FE0F', null),
+  ('bidi override kept (not a listed control)', U&'Thanks\202Eagain',                         U&'Thanks\202Eagain', null),
+  ('soft hyphen kept',                         U&'Soft\00ADhyphen',                           U&'Soft\00ADhyphen', null),
+  ('tag character kept',                       U&'Flag\+0E0067',                              U&'Flag\+0E0067', null),
+  ('CGJ alone is content (not in the set)',    U&'\034F',                                     U&'\034F', null),
+  ('4,000 code points',                        pg_catalog.repeat('a', 4000),                  pg_catalog.repeat('a', 4000), null),
+  ('4,000 code points after trimming',         ' ' || pg_catalog.repeat('a', 4000) || E'\n',  pg_catalog.repeat('a', 4000), null),
+  ('4,000 emoji (astral) code points',         pg_catalog.repeat(U&'\+01F600', 4000),         pg_catalog.repeat(U&'\+01F600', 4000), null),
+  ('4,000 code points with invisibles',        pg_catalog.repeat(U&'a\200B', 2000),           pg_catalog.repeat(U&'a\200B', 2000), null),
+  -- Rejected at step 2 (before trimming): controls other than TAB/LF/CR, and U+007F..U+009F.
+  ('U+0001',                                   'a' || chr(1) || 'b',                          null, 'review_responses_text_allowed_characters'),
+  ('U+0008',                                   'a' || chr(8) || 'b',                          null, 'review_responses_text_allowed_characters'),
+  ('VT U+000B inside',                         'a' || chr(11) || 'b',                         null, 'review_responses_text_allowed_characters'),
+  ('FF U+000C inside',                         'a' || chr(12) || 'b',                         null, 'review_responses_text_allowed_characters'),
+  ('VT leading (not trimmed away)',            chr(11) || 'Hi',                               null, 'review_responses_text_allowed_characters'),
+  ('FF trailing (not trimmed away)',           'Hi' || chr(12),                               null, 'review_responses_text_allowed_characters'),
+  ('U+000E',                                   'a' || chr(14) || 'b',                         null, 'review_responses_text_allowed_characters'),
+  ('U+001F',                                   'a' || chr(31) || 'b',                         null, 'review_responses_text_allowed_characters'),
+  ('DEL U+007F',                               'a' || chr(127) || 'b',                        null, 'review_responses_text_allowed_characters'),
+  ('U+0080',                                   'a' || chr(128) || 'b',                        null, 'review_responses_text_allowed_characters'),
+  ('NEL U+0085',                               'a' || chr(133) || 'b',                        null, 'review_responses_text_allowed_characters'),
+  ('U+009F',                                   'a' || chr(159) || 'b',                        null, 'review_responses_text_allowed_characters'),
+  ('control in otherwise blank input',         ' ' || chr(1) || ' ',                          null, 'review_responses_text_allowed_characters'),
+  ('control in over-long input',               pg_catalog.repeat('a', 4001) || chr(1),        null, 'review_responses_text_allowed_characters'),
+  -- Rejected at step 4: 1..4,000 code points after trimming.
+  ('empty',                                    '',                                            null, 'review_responses_text_length'),
+  ('spaces only',                              '   ',                                         null, 'review_responses_text_length'),
+  ('TAB, LF and CR only',                      E'\t\n\r ',                                    null, 'review_responses_text_length'),
+  ('Unicode whitespace and BOM only',          U&'\00A0\2028\3000\FEFF',                      null, 'review_responses_text_length'),
+  ('4,001 code points',                        pg_catalog.repeat('a', 4001),                  null, 'review_responses_text_length'),
+  ('4,001 code points after trimming',         ' ' || pg_catalog.repeat('a', 4001) || ' ',    null, 'review_responses_text_length'),
+  ('4,001 emoji (astral) code points',         pg_catalog.repeat(U&'\+01F600', 4001),         null, 'review_responses_text_length'),
+  -- Rejected at step 5: only whitespace and the five format invisibles.
+  ('U+200B only',                              U&'\200B',                                     null, 'review_responses_text_visible'),
+  ('U+200C only',                              U&'\200C',                                     null, 'review_responses_text_visible'),
+  ('U+200D only',                              U&'\200D',                                     null, 'review_responses_text_visible'),
+  ('U+2060 only',                              U&'\2060',                                     null, 'review_responses_text_visible'),
+  ('invisibles mixed with whitespace',         U&' \200B\0009\200C\00A0\200D\2060 ',             null, 'review_responses_text_visible'),
+  ('internal BOM between invisibles',          U&'\200B\FEFF\200B',                           null, 'review_responses_text_visible');
+
+-- ---------------------------------------------------------------------------------------------
 -- Schema, privileges and policies
 -- ---------------------------------------------------------------------------------------------
 do $$
@@ -130,6 +210,15 @@ begin
     'one-response-per-review key missing';
   assert exists (select 1 from pg_catalog.pg_constraint where conrelid = 'public.reviews'::regclass
     and contype = 'u' and conname = 'reviews_analysis_target_id_id_key'), 'parent key missing';
+  -- S3-G-003 lists one target in (created_at, id) keyset order.
+  assert (select array_agg(a.attname order by k.ord)
+      from pg_catalog.pg_index i
+      join pg_catalog.pg_class c on c.oid = i.indexrelid,
+      unnest(i.indkey::int2[]) with ordinality k(attnum, ord)
+      join pg_catalog.pg_attribute a on a.attnum = k.attnum
+      where i.indrelid = tbl and c.relname = 'review_responses_target_created_id_idx' and a.attrelid = tbl
+    ) = array['analysis_target_id', 'created_at', 'id']::name[],
+    'target listing index on (analysis_target_id, created_at, id) missing';
   assert (select column_default from information_schema.columns where table_schema = 'public'
     and table_name = 'review_responses' and column_name = 'status') = '''draft''::text',
     'status does not default to draft';
@@ -249,6 +338,12 @@ begin
     returning * into strict after;
   assert after.status = 'manually_posted' and after.updated_at = before.updated_at,
     'no-op update moved updated_at';
+  -- The reset compares normalized text: re-sending the same text with edge whitespace is a no-op.
+  update public.review_responses set response_text = E'  Thank you for visiting!\r\n' where id = before.id
+    returning * into strict after;
+  assert after.status = 'manually_posted' and after.updated_at = before.updated_at
+    and after.response_text = 'Thank you for visiting!',
+    'same normalized text reset the status, moved updated_at, or was stored unnormalized';
 
   -- A text change returns the response to draft, even when the same statement asks for another status.
   perform pg_catalog.pg_sleep(0.002);
@@ -273,33 +368,32 @@ end
 $$;
 \echo 'ok - drafts persist and read back; status-only updates work; text changes reset to draft; same-text saves are no-ops'
 
--- Valid canonical text is stored exactly as sent (each replaces the previous text of one response).
+-- Every accepted vector is stored in its normalized form, through both insert and update.
 do $$
 declare
   resp uuid;
-  valid text;
+  vector record;
   stored text;
+  accepted integer := 0;
 begin
   insert into public.review_responses (analysis_target_id, review_id, response_text)
     values (pg_temp.id('a1'), pg_temp.id('r2'), 'Thanks!') returning id into resp;
-  foreach valid in array array[
-    E'Thanks!\n\nWe hope to see you again.',               -- multi-line (LF)
-    E'Item\tPrice',                                          -- tab inside
-    'Merci beaucoup, à bientôt',                             -- precomposed (NFC) accents
-    U&'\0928\092E\0938\094D\0924\0947',                     -- Devanagari with combining marks
-    U&'\0634\0643\0631\0627\064B',                          -- Arabic (right-to-left) with a mark
-    U&'Family \+01F468\200D\+01F469\200D\+01F467 \2764\FE0F', -- ZWJ emoji and variation selector
-    pg_catalog.repeat('a', 4000),                            -- the limit
-    pg_catalog.repeat(U&'\+01F600', 4000)                    -- the limit counts code points
-  ] loop
-    update public.review_responses set response_text = valid where id = resp;
-    select response_text into strict stored from public.review_responses where id = resp;
-    assert stored = valid, format('valid text was not stored exactly: %s', left(valid, 40));
+  for vector in select * from text_vectors where expected_constraint is null order by ord loop
+    insert into public.review_responses (analysis_target_id, review_id, response_text)
+      values (pg_temp.id('a1'), pg_temp.id('r3'), vector.input) returning response_text into stored;
+    assert stored = vector.expected_text, format('insert "%s" stored %L', vector.label, left(stored, 40));
+    delete from public.review_responses where review_id = pg_temp.id('r3');
+
+    update public.review_responses set response_text = vector.input where id = resp
+      returning response_text into stored;
+    assert stored = vector.expected_text, format('update "%s" stored %L', vector.label, left(stored, 40));
+    accepted := accepted + 1;
   end loop;
+  assert accepted = 31, format('expected 31 accepted vectors, ran %s', accepted);
   perform pg_catalog.set_config('test.resp2', resp::text, true);
 end
 $$;
-\echo 'ok - multi-line, multilingual, emoji and maximum-length text is accepted unchanged'
+\echo 'ok - accepted text vectors are stored trimmed and otherwise unchanged (no NFC, CR/LF/TAB and invisibles kept)'
 
 -- ---------------------------------------------------------------------------------------------
 -- [2] Invalid input is rejected and nothing is written.
@@ -310,38 +404,19 @@ declare
     'insert into public.review_responses (analysis_target_id, review_id, response_text) values (%L, %L, %L)';
   update_sql constant text := 'update public.review_responses set response_text = %L where id = %L';
   bad record;
+  rejected integer := 0;
 begin
   perform pg_temp.expect_error(format(insert_sql, pg_temp.id('a1'), pg_temp.id('r3'), null), '23502', 'null text');
 
-  for bad in select * from (values
-    ('',                                        'review_responses_text_visible',            'empty'),
-    ('   ',                                     null,                                       'spaces only'),
-    (E'\n\t',                                   null,                                       'line break and tab only'),
-    (' Thanks',                                 'review_responses_text_trimmed',            'leading space'),
-    (E'Thanks\n',                               'review_responses_text_trimmed',            'trailing line break'),
-    (U&'Thanks\00A0',                           'review_responses_text_trimmed',            'trailing no-break space'),
-    (U&'\FEFFThanks',                           null,                                       'leading byte order mark'),
-    (U&'\200B',                                 null,                                       'zero-width space only'),
-    (U&'\034F',                                 'review_responses_text_visible',            'combining grapheme joiner only'),
-    (U&'\3164',                                 'review_responses_text_visible',            'Hangul filler only'),
-    (U&'\FE0F',                                 'review_responses_text_visible',            'variation selector only'),
-    (U&'\200D',                                 'review_responses_text_visible',            'zero-width joiner only'),
-    (E'Thanks\r\nagain',                        'review_responses_text_allowed_characters', 'carriage return'),
-    (E'Be\007ll',                               'review_responses_text_allowed_characters', 'bell control'),
-    (E'Vertical\013tab',                        'review_responses_text_allowed_characters', 'vertical tab'),
-    (U&'Next\0085line',                         'review_responses_text_allowed_characters', 'C1 control'),
-    (U&'Thanks\202Eagain',                      'review_responses_text_allowed_characters', 'bidi override'),
-    (U&'Soft\00ADhyphen',                       'review_responses_text_allowed_characters', 'soft hyphen'),
-    (U&'Tag\+0E0041',                           'review_responses_text_allowed_characters', 'tag character'),
-    (U&'Cafe\0301',                             'review_responses_text_nfc',                'decomposed (not NFC)'),
-    (pg_catalog.repeat('a', 4001),              'review_responses_text_length',             'too long'),
-    (pg_catalog.repeat(U&'\+01F600', 4001),     'review_responses_text_length',             'too many code points')
-  ) as cases(response_text, constraint_name, label) loop
-    perform pg_temp.expect_error(format(insert_sql, pg_temp.id('a1'), pg_temp.id('r3'), bad.response_text),
-      '23514', 'insert ' || bad.label, bad.constraint_name);
-    perform pg_temp.expect_error(format(update_sql, bad.response_text, pg_temp.id('resp1')),
-      '23514', 'update ' || bad.label, bad.constraint_name);
+  -- Each rejected vector fails at its first failing step, in the contract's order.
+  for bad in select * from text_vectors where expected_constraint is not null order by ord loop
+    perform pg_temp.expect_error(format(insert_sql, pg_temp.id('a1'), pg_temp.id('r3'), bad.input),
+      '23514', 'insert ' || bad.label, bad.expected_constraint);
+    perform pg_temp.expect_error(format(update_sql, bad.input, pg_temp.id('resp1')),
+      '23514', 'update ' || bad.label, bad.expected_constraint);
+    rejected := rejected + 1;
   end loop;
+  assert rejected = 27, format('expected 27 rejected vectors, ran %s', rejected);
 
   -- Status values are a closed set.
   perform pg_temp.expect_error(format('update public.review_responses set status = %L where id = %L',
@@ -400,8 +475,8 @@ begin
   -- A multi-row write is atomic: one bad row stores nothing.
   perform pg_temp.expect_error(format(
     'insert into public.review_responses (analysis_target_id, review_id, response_text) values (%L, %L, %L), (%L, %L, %L)',
-    pg_temp.id('a1'), pg_temp.id('r3'), 'Fine', pg_temp.id('a1'), pg_temp.id('r4'), ' bad'),
-    '23514', 'multi-row insert with one bad row', 'review_responses_text_trimmed');
+    pg_temp.id('a1'), pg_temp.id('r3'), 'Fine', pg_temp.id('a1'), pg_temp.id('r4'), chr(11) || 'bad'),
+    '23514', 'multi-row insert with one bad row', 'review_responses_text_allowed_characters');
 
   assert not exists (select 1 from public.review_responses where review_id in (pg_temp.id('r3'), pg_temp.id('r4'))),
     'a rejected write stored a response';
@@ -410,7 +485,7 @@ begin
   assert (select count(*) from public.review_responses) = 2, 'rejected writes changed the response count';
 end
 $$;
-\echo 'ok - null, blank, invisible-only, unsafe, non-NFC, oversized, mismatched, foreign and duplicate writes are rejected atomically'
+\echo 'ok - null, rejected text vectors, bad status, protected columns, mismatched, foreign and duplicate writes fail atomically'
 
 -- Responses on the owner's other analysis (A2) and on B1, for isolation and delete tests.
 with created as (insert into public.review_responses (analysis_target_id, review_id, response_text)
@@ -529,9 +604,29 @@ begin
     stored.id), 'P0001', 'owner changes id', 'REVIEW_RESPONSE_IDENTITY_IMMUTABLE');
 
   delete from public.review_responses where id = stored.id;
+
+  -- Without the trigger (replica mode skips ordinary triggers), the CHECK constraints alone still
+  -- refuse text that is not in normalized, valid form.
+  perform pg_catalog.set_config('session_replication_role', 'replica', true);
+  perform pg_temp.expect_error(format(
+    'insert into public.review_responses (analysis_target_id, review_id, response_text) values (%L, %L, %L)',
+    pg_temp.id('a1'), pg_temp.id('r4'), ' untrimmed'), '23514', 'replica untrimmed', 'review_responses_text_trimmed');
+  perform pg_temp.expect_error(format(
+    'insert into public.review_responses (analysis_target_id, review_id, response_text) values (%L, %L, %L)',
+    pg_temp.id('a1'), pg_temp.id('r4'), 'a' || chr(11) || 'b'), '23514', 'replica control',
+    'review_responses_text_allowed_characters');
+  perform pg_temp.expect_error(format(
+    'insert into public.review_responses (analysis_target_id, review_id, response_text) values (%L, %L, %L)',
+    pg_temp.id('a1'), pg_temp.id('r4'), pg_catalog.repeat('a', 4001)), '23514', 'replica too long',
+    'review_responses_text_length');
+  perform pg_temp.expect_error(format(
+    'insert into public.review_responses (analysis_target_id, review_id, response_text) values (%L, %L, %L)',
+    pg_temp.id('a1'), pg_temp.id('r4'), U&'\200B\2060'), '23514', 'replica invisible-only',
+    'review_responses_text_visible');
+  perform pg_catalog.set_config('session_replication_role', 'origin', true);
 end
 $$;
-\echo 'ok - the trigger forces draft inserts, database timestamps and immutable identity for privileged roles too'
+\echo 'ok - the trigger forces draft inserts, database timestamps and immutable identity for privileged roles too; CHECKs hold without it'
 
 -- ---------------------------------------------------------------------------------------------
 -- [3] Deleting a response keeps its review; deleting an analysis removes only its responses.
