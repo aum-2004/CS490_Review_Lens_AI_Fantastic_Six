@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ReviewResponse } from "../../../src/types/review-response";
 
-// Frontend integration only: G-003 is not available yet. The real authenticated app uses
-// the local auth fixture; response HTTP traffic is explicitly intercepted in this spec.
-// This verifies reload/state/UI behavior, not database persistence, API authorization or RLS.
+// The first two tests isolate frontend behavior with explicitly mocked response HTTP traffic.
+// The final test exercises G-003's real HTTP auth/ownership boundaries with the local auth fixture.
+// No test here claims to verify a real response table through PostgREST; SQL tests cover that table.
 const targetA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 const targetB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const targetPath = `/analysis-targets/${targetA}`;
@@ -138,4 +138,39 @@ test("response load failure preserves authenticated review browsing and supports
   fail = false;
   await manager.getByRole("button", { name: "Retry loading responses" }).click();
   await expect(manager).toContainText("No saved response");
+});
+
+test("published response routes reject anonymous requests and another account's target", async ({
+  page,
+  request,
+}) => {
+  const endpoint = `/api/analysis-targets/${targetA}/review-responses`;
+  const missingResponse = `${endpoint}/dddddddd-dddd-4ddd-8ddd-ddddddddddd1`;
+  for (const response of [
+    await request.get(endpoint),
+    await request.post(endpoint, {
+      data: { reviewId: "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", responseText: "Synthetic" },
+    }),
+    await request.patch(missingResponse, { data: { status: "draft" } }),
+    await request.delete(missingResponse),
+  ]) {
+    expect(response.status()).toBe(401);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect((await response.json()).error.code).toBe("AUTH_REQUIRED");
+  }
+  await login(page, "fixture-b@example.com");
+  await expect(page.getByRole("main")).toContainText(
+    "This target isn't available to your account.",
+  );
+  for (const response of [
+    await page.request.get(endpoint),
+    await page.request.post(endpoint, {
+      data: { reviewId: "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", responseText: "Synthetic" },
+    }),
+    await page.request.patch(missingResponse, { data: { status: "draft" } }),
+    await page.request.delete(missingResponse),
+  ]) {
+    expect(response.status()).toBe(404);
+    expect((await response.json()).error.code).toBe("TARGET_NOT_FOUND");
+  }
 });

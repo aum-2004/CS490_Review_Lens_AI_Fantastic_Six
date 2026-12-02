@@ -194,28 +194,25 @@ it("a late failed read cannot replace a successful mutation", async () => {
   });
 });
 
-it.each([
-  "RESPONSE_EXISTS",
-  "REVIEW_NOT_FOUND",
-  "RESPONSE_NOT_FOUND",
-  "TARGET_NOT_FOUND",
-  "NETWORK_ERROR",
-] as const)("rejects %s callbacks, preserves selection, and reconciles the list", async (code) => {
-  await start();
-  controller.select("review-a");
-  create.mockRejectedValueOnce(
-    new ReviewResponseError(code, 409, "Do not display this diagnostic"),
-  );
-  load.mockResolvedValueOnce([saved]);
-  await expect(controller.save("review-a", "My unsaved text")).rejects.toThrow();
-  expect(controller.getSnapshot()).toMatchObject({
-    responses: [saved],
-    pending: false,
-    selectedReviewId: "review-a",
-    loadState: "ready",
-  });
-  expect(controller.getSnapshot().error).not.toContain("diagnostic");
-});
+it.each(["RESPONSE_EXISTS", "REVIEW_NOT_FOUND", "RESPONSE_NOT_FOUND", "NETWORK_ERROR"] as const)(
+  "rejects %s callbacks, preserves selection, and reconciles the list",
+  async (code) => {
+    await start();
+    controller.select("review-a");
+    create.mockRejectedValueOnce(
+      new ReviewResponseError(code, 409, "Do not display this diagnostic"),
+    );
+    load.mockResolvedValueOnce([saved]);
+    await expect(controller.save("review-a", "My unsaved text")).rejects.toThrow();
+    expect(controller.getSnapshot()).toMatchObject({
+      responses: [saved],
+      pending: false,
+      selectedReviewId: "review-a",
+      loadState: "ready",
+    });
+    expect(controller.getSnapshot().error).not.toContain("diagnostic");
+  },
+);
 
 it.each([
   { ...saved, reviewId: "review-b" },
@@ -270,6 +267,22 @@ it("gives an unavailable target a safe load error", async () => {
   controller.start();
   await tick();
   expect(controller.getSnapshot().error).toContain("My Targets");
+});
+
+it("clears cached rows and the selected editor when a mutation reports the target unavailable", async () => {
+  await start([saved]);
+  controller.select("review-a");
+  update.mockRejectedValueOnce(new ReviewResponseError("TARGET_NOT_FOUND", 404, "Private"));
+  await expect(controller.save("review-a", "Unsaved")).rejects.toMatchObject({
+    code: "TARGET_NOT_FOUND",
+  });
+  expect(controller.getSnapshot()).toMatchObject({
+    responses: [],
+    selectedReviewId: null,
+    loadState: "error",
+    pending: false,
+  });
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 it("unmount aborts an in-flight load and a late result cannot restore private state", async () => {

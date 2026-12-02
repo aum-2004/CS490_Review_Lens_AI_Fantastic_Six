@@ -1,8 +1,10 @@
 # S3-G-005: Response workspace integration
 
-Status: local integration draft. Final story acceptance is blocked by the unavailable G-003 API
-and G-006 controls/helpers, confirmed by the user on December 2, 2026. This branch is not a release
-candidate and must not merge into production with those dependencies absent.
+Status: local integration draft. G-003 PR #163 at
+`b8ec77854dd290d2d0320ab7f65fba2f2c8faf40` is now merged into this local branch, along with its
+G-001 migration dependency. G-006 controls/helpers remain unavailable. Final acceptance still
+requires G-006 wiring, the dependency reviews/merge gates and a complete browser-to-PostgREST
+persistence workflow. The shared Supabase migration has not been applied by this work.
 
 ## Dependency sources
 
@@ -10,14 +12,14 @@ The session fetched GitHub heads and inspected the open PRs rather than implemen
 stories. The local branch incorporates current main and the existing G-004 branch with normal
 merges; it changes no peer implementation.
 
-| Dependency                                | Source inspected                                                                             | Local use                         |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------- |
-| Shared contract and types                 | `origin/main`, `14d84a04f1560cb52929dfdcf3c40b2a463244c6`                                    | Merged                            |
-| G-001 persistence                         | `feature/S3-G-001-response-persistence`, `9199c42f7182376be2b074ae717795b8002493b4`, PR #159 | Inspected; not merged or applied  |
-| G-002 security verification               | `feature/S3-G-002-response-security`, `9f0fe827098da1841cf59ecca2854f85dc68962a`, PR #161    | Inspected; not merged or executed |
-| G-004 editor, API client, browser actions | `feature/S3-G-004-response-editor`, `c298e886976dc9b0e76996daaf0f746d90bbeb79`, PR #160      | Merged verbatim                   |
-| G-003 API                                 | No published branch or open PR found; user confirmed unavailable                             | Pending                           |
-| G-006 status/filter/statistics            | No published branch or open PR found; user confirmed unavailable                             | Pending                           |
+| Dependency                                | Source inspected                                                                             | Local use                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Shared contract and types                 | `origin/main`, `14d84a04f1560cb52929dfdcf3c40b2a463244c6`                                    | Merged                                                                  |
+| G-001 persistence                         | `feature/S3-G-001-response-persistence`, `9199c42f7182376be2b074ae717795b8002493b4`, PR #159 | Merged through G-003; applied only in a throwaway local database        |
+| G-002 security verification               | `feature/S3-G-002-response-security`, `9f0fe827098da1841cf59ecca2854f85dc68962a`, PR #161    | Inspected; not merged or executed                                       |
+| G-004 editor, API client, browser actions | `feature/S3-G-004-response-editor`, `c298e886976dc9b0e76996daaf0f746d90bbeb79`, PR #160      | Merged verbatim                                                         |
+| G-003 API                                 | `feature/S3-G-003-response-api`, `b8ec77854dd290d2d0320ab7f65fba2f2c8faf40`, PR #163         | Merged verbatim; local merge `ee158d45cc7185f13564c73b8a8de979115f4b7d` |
+| G-006 status/filter/statistics            | No published branch or open PR found; user confirmed unavailable                             | Pending                                                                 |
 
 The source contract is `docs/s3-feature-g-business-response-manager.md`. It supersedes the
 playbook's original non-paginated list envelope: G-004's existing client collects and validates all
@@ -39,6 +41,9 @@ HTTP cursor pages and returns the complete response array to this controller.
   same-target/current-review associations and uniqueness, and rejects abandoned callbacks. Unmount,
   React Activity hiding and scope changes invalidate requests and clear private collection state.
   Authentication failure clears responses and redirects to sign-in.
+- A real API `TARGET_NOT_FOUND` response clears the cached response collection and selected editor
+  instead of retaining response data for an analysis that is no longer available. Other write
+  failures preserve the draft and recover the authoritative list as before.
 - Review refresh retains the browser and editor instance for retained review IDs. It reloads the
   response collection, or queues that reload behind an active write. Missing associations and
   orphan responses fail safely rather than being counted or attached to another review.
@@ -77,15 +82,32 @@ both entry surfaces, draft preservation, deletion, load failure/retry, paginatio
 switches. Existing workspace suites isolate the independent response list from their ingestion/Q&A
 fetch fixtures, keeping their original regression assertions.
 
-`tests/e2e/auth/review-responses.spec.ts` uses the real app and existing local authenticated fixture,
-but explicitly intercepts response API traffic because G-003 does not exist. Its reload persistence
-is test-owned mock state. It proves frontend behavior only, not real response persistence, API
-authorization, RLS or a deployed feature. Real database-backed workflow testing, status/filter/count
-integration, secure schema rollout, teammate/security review, CI and deployment remain required.
+`tests/e2e/auth/review-responses.spec.ts` uses the real app and existing local authenticated fixture.
+Its first two tests explicitly intercept response API traffic to isolate frontend lifecycle and
+failure behavior; their reload persistence is test-owned mock state. Its third test calls the
+published real HTTP routes to verify anonymous and cross-user target denial for all four methods.
 
-No remote writes, pushes, PR creation, production migration or paid request were performed.
+`response-api-integration.test.ts` connects the unmodified G-004 client and G-005 controller to
+G-003's actual route handlers. It reuses G-003's existing in-memory database test double, covering
+create/status/edit/reset/reload/delete, normalized no-op edits, duplicate conflict recovery, 1,007
+responses across cursor pages with short database result caps, ownership denial and session expiry.
+Only session lookup and database transport are mocked; route and client envelopes are real.
 
-Validation on December 2, 2026:
+Separately, the repository's full SQL suite passed on local PostgreSQL 18 through WSL, using
+`tests/db/run.sh` as the local `postgres` account and Windows Node for the migration check.
+It created and cleaned up a throwaway database. All migrations, G-001 persistence rules, G-003 SQL
+API assumptions, existing ownership/RLS checks and existing concurrency/replay tests passed.
+The shell files were temporarily normalized to LF for WSL and restored afterwards; there is no
+committed shell-script change. CI's PostgreSQL 17 result is separate teammate evidence, not a local
+claim. G-002's additional standalone security/concurrency tests have not been merged or run here.
+
+These checks do not constitute one complete browser-to-real-PostgREST persistence test. That
+workflow, G-006 integration, secure schema rollout, teammate/security review, CI and deployment
+remain required before final acceptance.
+
+No remote writes, pushes, PR creation, shared/production migration or paid request were performed.
+
+Initial core validation on December 2, 2026 (before G-003 integration):
 
 | Check                                       | Result                                                                                                 |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -106,3 +128,20 @@ mobile and desktop screenshots were generated; mobile layout was inspected and t
 assertion passed. The screenshot-based existing ingestion scenario logged a hydration attribute
 warning mentioning `caret-color: transparent`; it did not fail its corrected rerun. No hydration
 fix or unrelated UI change was made.
+
+## Published G-003 integration validation
+
+After merging PR #163's supplied commit into this branch:
+
+| Check                                                                | Result                                                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Full Jest suite with coverage                                        | 155 suites / 3,071 tests passed; 97.21% statement/line coverage                       |
+| Changed-code coverage gate                                           | Passed at 98.94% (2,437/2,463 lines including the G-003/G-004 dependencies)           |
+| Focused controller and client/API compatibility suites               | 32 tests passed                                                                       |
+| Updated response Playwright spec                                     | 3 tests passed; mocked frontend lifecycle plus real HTTP anonymous/cross-user denials |
+| Full local database suite                                            | Passed against throwaway PostgreSQL 18, including G-001/G-003 response SQL tests      |
+| Typecheck, lint, formatting, migration versions and production build | Passed                                                                                |
+
+G-006 is still pending. The complete browser-to-real-PostgREST response persistence workflow and
+the reviewed shared migration rollout remain acceptance requirements. See `docs/pr-s3-g-005.md`
+for the current copyable PR update.

@@ -141,6 +141,16 @@ export class ResponseController {
     return true;
   }
 
+  private targetUnavailable(error: unknown): boolean {
+    if (errorCode(error) !== "TARGET_NOT_FOUND") return false;
+    this.publish({
+      ...initialSnapshot(),
+      loadState: "error",
+      error: "This analysis is no longer available. Return to My Targets.",
+    });
+    return true;
+  }
+
   reload = async (): Promise<void> => {
     if (!this.active || this.mutationRequest || this.snapshot.authenticationRequired) return;
     this.listRequest?.abort();
@@ -155,13 +165,11 @@ export class ResponseController {
       this.publish({ responses, loadState: "ready" });
     } catch (error) {
       if (!this.active || request.signal.aborted || epoch !== this.epoch) return;
-      if (!this.authenticateFailure(error))
+      if (!this.authenticateFailure(error) && !this.targetUnavailable(error))
         this.publish({
           loadState: "error",
           error:
-            errorCode(error) === "TARGET_NOT_FOUND"
-              ? "This analysis is no longer available. Return to My Targets."
-              : "We couldn't load a complete response list for these reviews. Try again, or reload the workspace.",
+            "We couldn't load a complete response list for these reviews. Try again, or reload the workspace.",
         });
     } finally {
       if (this.listRequest === request) this.listRequest = null;
@@ -207,7 +215,9 @@ export class ResponseController {
       if (!this.active || request.signal.aborted || epoch !== this.epoch) throw cancelled();
       const code = errorCode(error);
       recover = true;
-      if (!this.authenticateFailure(error))
+      if (this.authenticateFailure(error) || this.targetUnavailable(error)) {
+        recover = false;
+      } else {
         this.publish({
           error:
             code === "RESPONSE_EXISTS"
@@ -218,6 +228,7 @@ export class ResponseController {
                 ? "This review or response is no longer available. Verify the reloaded list before trying again."
                 : "We couldn't confirm the response change. Your draft is preserved. Verify the reloaded list before trying again.",
         });
+      }
       throw error;
     } finally {
       if (this.mutationRequest === request) {
