@@ -3,7 +3,12 @@ import type { Citation } from "@/lib/qa/citations";
 import { formatReviewText } from "@/lib/reviews/format-review-text";
 
 /** All numbered supporting evidence, shown once in citation order. */
-export function SupportingReviews({ citations }: { citations: readonly Citation[] }) {
+type Props = {
+  citations: readonly Citation[];
+  reviewAnchor?: (number: number) => string;
+};
+
+export function SupportingReviews({ citations, reviewAnchor }: Props) {
   const headingId = useId();
   if (citations.length === 0) return null;
   return (
@@ -13,17 +18,23 @@ export function SupportingReviews({ citations }: { citations: readonly Citation[
       </h4>
       <p className="max-w-prose text-sm text-muted-foreground">
         These reviews were cited in this answer. They are not the complete saved review dataset.
+        Citation numbers identify individual reviews, not how often a topic was mentioned.
       </p>
-      <SupportingReviewList citations={citations} />
+      <SupportingReviewList citations={citations} reviewAnchor={reviewAnchor} />
     </section>
   );
 }
 
-function SupportingReviewList({ citations }: { citations: readonly Citation[] }) {
+function SupportingReviewList({ citations, reviewAnchor }: Props) {
   return (
     <ol className="space-y-3" aria-label="Supporting Reviews">
       {citations.map(({ number, label, review }) => (
-        <li key={number} className="max-w-prose space-y-1 text-sm">
+        <li
+          key={number}
+          id={review ? reviewAnchor?.(number) : undefined}
+          tabIndex={review && reviewAnchor ? -1 : undefined}
+          className="max-w-prose scroll-mt-24 space-y-1 rounded-sm text-sm target:bg-accent target:outline-2 target:outline-ring"
+        >
           <p>
             <span className="font-medium">{label}</span>{" "}
             {review ? `${review.rating} out of 5` : "Review not available"}

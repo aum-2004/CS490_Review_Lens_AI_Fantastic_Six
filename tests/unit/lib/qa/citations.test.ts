@@ -124,6 +124,10 @@ describe("buildCitationView", () => {
 
   it("leaves the text unchanged when there are no citations", () => {
     const text = `No citations ${UNCITED}`;
-    expect(buildCitationView(TARGET_A, text, [], reviews)).toEqual({ text, citations: [] });
+    expect(buildCitationView(TARGET_A, text, [], reviews)).toEqual({
+      text,
+      citations: [],
+      parts: [text],
+    });
   });
 });

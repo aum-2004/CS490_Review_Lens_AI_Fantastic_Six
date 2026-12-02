@@ -25,7 +25,7 @@ import {
 } from "@/lib/api/review-questions";
 import { reviewQuestionSchema } from "@/lib/validation/review-question";
 import { buildCitationView, type CitableReview } from "@/lib/qa/citations";
-import { SupportingReviews } from "./SupportingReviews";
+import { CitedAnswer } from "./CitedAnswer";
 import { QaHistory } from "./QaHistory";
 
 type Props = {
@@ -313,8 +313,11 @@ function QuestionForm({
             <p className="max-w-prose break-words text-sm text-muted-foreground">
               Question: {answeredQuestion}
             </p>
-            <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
-            {answer.outcome === "answered" && <SupportingReviews citations={view.citations} />}
+            {answer.outcome === "answered" ? (
+              <CitedAnswer view={view} />
+            ) : (
+              <p className="max-w-prose whitespace-pre-wrap break-words">{view.text}</p>
+            )}
             {answer.historySaved === false && (
               <p className="text-xs text-muted-foreground">
                 {answer.historyFull
