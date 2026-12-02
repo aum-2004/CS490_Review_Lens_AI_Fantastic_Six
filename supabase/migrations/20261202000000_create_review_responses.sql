@@ -151,6 +151,19 @@ begin
     raise exception 'REVIEW_RESPONSE_IDENTITY_IMMUTABLE' using errcode = 'P0001';
   end if;
 
+  -- Validate the status the caller supplied before the text-change reset below overwrites it, so a
+  -- combined text + null/unknown status update is rejected instead of being stored as draft. Same
+  -- SQLSTATEs and constraint name as the NOT NULL and CHECK constraints that would otherwise fire.
+  if new.status is null then
+    raise exception 'REVIEW_RESPONSE_STATUS_INVALID'
+      using errcode = '23502', column = 'status', schema = 'public', table = 'review_responses';
+  end if;
+  if new.status not in ('draft', 'ready_to_post', 'manually_posted') then
+    raise exception 'REVIEW_RESPONSE_STATUS_INVALID'
+      using errcode = '23514', constraint = 'review_responses_status_known',
+        schema = 'public', table = 'review_responses';
+  end if;
+
   -- Compares normalized new text with the stored (already normalized) text.
   if new.response_text is distinct from old.response_text then
     new.status := 'draft';

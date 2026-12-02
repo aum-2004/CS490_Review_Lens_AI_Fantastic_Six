@@ -405,6 +405,7 @@ declare
   update_sql constant text := 'update public.review_responses set response_text = %L where id = %L';
   bad record;
   rejected integer := 0;
+  before_combined public.review_responses;
 begin
   perform pg_temp.expect_error(format(insert_sql, pg_temp.id('a1'), pg_temp.id('r3'), null), '23502', 'null text');
 
@@ -425,6 +426,33 @@ begin
     'DRAFT', pg_temp.id('resp1')), '23514', 'status case', 'review_responses_status_known');
   perform pg_temp.expect_error(format('update public.review_responses set status = null where id = %L',
     pg_temp.id('resp1')), '23502', 'null status');
+
+  -- Regression (security re-review of #159): a text change resets status to draft, but the status the
+  -- caller supplied in the same statement must be validated first, not overwritten into a valid draft.
+  select * into strict before_combined from public.review_responses where id = pg_temp.id('resp1');
+  perform pg_temp.expect_error(format(
+    'update public.review_responses set response_text = %L, status = %L where id = %L',
+    'Changed text', 'posted', pg_temp.id('resp1')), '23514', 'text change with unknown status',
+    'review_responses_status_known');
+  perform pg_temp.expect_error(format(
+    'update public.review_responses set response_text = %L, status = %L where id = %L',
+    'Changed text', 'DRAFT', pg_temp.id('resp1')), '23514', 'text change with wrong-case status',
+    'review_responses_status_known');
+  perform pg_temp.expect_error(format(
+    'update public.review_responses set response_text = %L, status = %L where id = %L',
+    'Changed text', '', pg_temp.id('resp1')), '23514', 'text change with empty status',
+    'review_responses_status_known');
+  perform pg_temp.expect_error(format(
+    'update public.review_responses set response_text = %L, status = null where id = %L',
+    'Changed text', pg_temp.id('resp1')), '23502', 'text change with null status');
+  -- Same with text that only differs by edge whitespace (normalizes to the stored text).
+  perform pg_temp.expect_error(format(
+    'update public.review_responses set response_text = %L, status = null where id = %L',
+    '  ' || before_combined.response_text || ' ', pg_temp.id('resp1')), '23502',
+    'same normalized text with null status');
+  assert (select row(r.*)::text from public.review_responses r where r.id = pg_temp.id('resp1'))
+    = row(before_combined.*)::text,
+    'a rejected text + status update changed the stored response';
 
   -- Direct inserts cannot choose a status (not even draft), an id, or timestamps.
   perform pg_temp.expect_error(format(

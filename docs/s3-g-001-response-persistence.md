@@ -158,9 +158,14 @@ The notation is JavaScript string escapes. The two invalid-UTF-16 cases are serv
 - **Insert:** always `draft`. Browser roles cannot write `status`, `id` or the timestamps. A
   privileged role that sends another status gets `P0001 REVIEW_RESPONSE_MUST_START_DRAFT`, and any
   timestamps it sends are replaced with database time.
+- **Status validation comes first:** on every update, the trigger checks the status the caller
+  supplied before any reset. A null status fails with `23502`, and an unknown one with `23514`
+  `review_responses_status_known`, even when the same statement also changes the text. Nothing is
+  stored. (Without this, the reset would overwrite an invalid status with `draft` before the
+  constraints ran; found in the security re-review of #159.)
 - **Text change:** the new text is normalized first and then compared with the stored (normalized)
   text. If it differs, the status returns to `draft`, even if the same statement asks for another
-  status, and `updated_at` moves.
+  valid status, and `updated_at` moves.
 - **Same normalized text** (for example re-sending it with edge whitespace), or restating the current
   status: nothing changes, not even `updated_at`.
 - **Status-only change:** any status may move to any other.
@@ -243,6 +248,8 @@ Run locally on Node 24.22.3 and PostgreSQL 15.20 (UTF-8). CI runs `postgres:17`.
   - dropping the trigger;
   - removing the text-change reset;
   - comparing raw instead of normalized text;
+  - resetting status before validating it (the migration as first pushed for re-review: a text
+    change with a null or unknown status was stored as `draft`);
   - trimming before the control check;
   - rejecting untrimmed text instead of trimming;
   - requiring NFC;
