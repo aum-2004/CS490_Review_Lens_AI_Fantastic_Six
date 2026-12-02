@@ -31,6 +31,10 @@ Current endpoints:
 | POST   | `/api/analysis-targets/[targetId]/questions`         | Answers a question from the owned target's reviews and saves the exchange to its Q&A history.             | S2-011, S3-006 |
 | GET    | `/api/analysis-targets/[targetId]/questions`         | Lists the owned target's saved Q&A history, oldest first (see `docs/s3-006-persist-qa-history.md`).       | S3-006         |
 | DELETE | `/api/analysis-targets/[targetId]/questions`         | Clears only the owned target's Q&A history (see `docs/s3-008-clear-qa-history.md`).                       | S3-008         |
+| GET    | `/api/analysis-targets/[targetId]/review-responses`  | Lists the owned target's review responses, 100 per page with a cursor (`docs/s3-g-003-response-api.md`).  | S3-G-003       |
+| POST   | `/api/analysis-targets/[targetId]/review-responses`  | Creates the draft response for one review of the owned target; 409 if it already has one.                 | S3-G-003       |
+| PATCH  | `.../review-responses/[responseId]`                  | Changes exactly the text (back to draft) or the status of one response of the owned target.               | S3-G-003       |
+| DELETE | `.../review-responses/[responseId]`                  | Deletes one response of the owned target; the review is kept.                                             | S3-G-003       |
 | POST   | `/api/analysis-targets/[targetId]/save-as`           | Copies an owned analysis, its reviews and its ingestion summary into a new analysis with a new name.      | S3-003         |
 
 `POST /api/analysis-targets/[targetId]/ingestion` is disabled by default. It returns HTTP `503`
