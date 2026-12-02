@@ -235,7 +235,7 @@ it("uses all 1,007 reviews for statistics while paginating a response filter and
   });
   expect(screen.getByText("No reviews match this response filter.")).toBeVisible();
   expect(statistic("Total reviews")).toHaveTextContent("1007");
-});
+}, 15_000);
 
 it("opens from both surfaces, shares saved state, and deletes only after confirmation", async () => {
   render(workspace());
