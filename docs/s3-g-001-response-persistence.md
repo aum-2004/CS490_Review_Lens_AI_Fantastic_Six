@@ -91,35 +91,35 @@ The notation is JavaScript string escapes. The two invalid-UTF-16 cases are serv
 
 **Accepted (input → stored):**
 
-| Case                                             | Input                                       | Stored             |
-| ------------------------------------------------ | ------------------------------------------- | ------------------ |
-| plain text                                       | `"Thanks for visiting!"`                    | same               |
-| one code point (lower bound)                     | `"x"`                                       | same               |
-| spaces trimmed                                   | `"  Thanks!  "`                             | `"Thanks!"`        |
-| TAB, LF and CR trimmed at the edges              | `"\n\t\rThanks!\r\n"`                       | `"Thanks!"`        |
-| internal CRLF, LF and blank line kept            | `"Line one\r\nLine two\n\nLine three"`      | same               |
-| internal lone CR kept                            | `"One\rTwo"`                                | same               |
-| internal TAB kept                                | `"Item\tPrice"`                             | same               |
-| internal whitespace not collapsed                | `"a  b   c"`                                | same               |
-| Unicode whitespace trimmed                       | `"       　Hi　 "`                        | `"Hi"`             |
-| BOM trimmed at the edges                         | `"﻿Thanks﻿"`                                | `"Thanks"`         |
-| internal U+00A0 kept                             | `"a b"`                                     | same               |
-| internal U+200B / 200C / 200D / 2060 / FEFF kept | `"a​b"`, `"a‌b"`, `"a‍b"`, `"a⁠b"`, `"a﻿b"` | same (5 rows)      |
-| leading U+200B kept (not whitespace)             | `"​Hi"`                                     | same               |
-| trailing U+2060 kept (not whitespace)            | `"Hi⁠"`                                     | same               |
-| decomposed text not NFC-normalized               | `"Café"`                                    | same               |
-| precomposed text kept                            | `"Café"`                                    | same               |
-| Devanagari with combining marks                  | `"नमस्ते"`                                  | same               |
-| Arabic (RTL) with a mark                         | `"شكراً"`                                   | same               |
-| emoji ZWJ sequence and VS16                      | `"Family \u{1F468}‍\u{1F469}‍\u{1F467} ❤️"` | same               |
-| bidi override kept                               | `"Thanks‮again"`                            | same               |
-| soft hyphen kept                                 | `"Soft­hyphen"`                             | same               |
-| tag character kept                               | `"Flag\u{E0067}"`                           | same               |
-| CGJ alone is content                             | `"͏"`                                        | same               |
-| 4,000 code points                                | `"a".repeat(4000)`                          | same               |
-| 4,000 after trimming                             | `" " + "a".repeat(4000) + "\n"`             | `"a".repeat(4000)` |
-| 4,000 emoji (astral) code points                 | `"\u{1F600}".repeat(4000)`                  | same               |
-| 4,000 code points with invisibles                | `"a​".repeat(2000)`                         | same               |
+| Case                                             | Input                                                                          | Stored             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------ |
+| plain text                                       | `"Thanks for visiting!"`                                                       | same               |
+| one code point (lower bound)                     | `"x"`                                                                          | same               |
+| spaces trimmed                                   | `"  Thanks!  "`                                                                | `"Thanks!"`        |
+| TAB, LF and CR trimmed at the edges              | `"\n\t\rThanks!\r\n"`                                                          | `"Thanks!"`        |
+| internal CRLF, LF and blank line kept            | `"Line one\r\nLine two\n\nLine three"`                                         | same               |
+| internal lone CR kept                            | `"One\rTwo"`                                                                   | same               |
+| internal TAB kept                                | `"Item\tPrice"`                                                                | same               |
+| internal whitespace not collapsed                | `"a  b   c"`                                                                   | same               |
+| Unicode whitespace trimmed                       | `"\u00A0\u1680\u2000\u2005\u200A\u2028\u2029\u202F\u205F\u3000Hi\u3000\u00A0"` | `"Hi"`             |
+| BOM trimmed at the edges                         | `"\uFEFFThanks\uFEFF"`                                                         | `"Thanks"`         |
+| internal U+00A0 kept                             | `"a\u00A0b"`                                                                   | same               |
+| internal U+200B / 200C / 200D / 2060 / FEFF kept | `"a\u200Bb"`, `"a\u200Cb"`, `"a\u200Db"`, `"a\u2060b"`, `"a\uFEFFb"`           | same (5 rows)      |
+| leading U+200B kept (not whitespace)             | `"\u200BHi"`                                                                   | same               |
+| trailing U+2060 kept (not whitespace)            | `"Hi\u2060"`                                                                   | same               |
+| decomposed text not NFC-normalized               | `"Cafe\u0301"`                                                                 | same               |
+| precomposed text kept                            | `"Caf\u00E9"`                                                                  | same               |
+| Devanagari with combining marks                  | `"\u0928\u092E\u0938\u094D\u0924\u0947"`                                       | same               |
+| Arabic (RTL) with a mark                         | `"\u0634\u0643\u0631\u0627\u064B"`                                             | same               |
+| emoji ZWJ sequence and VS16                      | `"Family \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u2764\uFE0F"`                | same               |
+| bidi override kept                               | `"Thanks\u202Eagain"`                                                          | same               |
+| soft hyphen kept                                 | `"Soft\u00ADhyphen"`                                                           | same               |
+| tag character kept                               | `"Flag\u{E0067}"`                                                              | same               |
+| CGJ alone is content                             | `"\u034F"`                                                                     | same               |
+| 4,000 code points                                | `"a".repeat(4000)`                                                             | same               |
+| 4,000 after trimming                             | `" " + "a".repeat(4000) + "\n"`                                                | `"a".repeat(4000)` |
+| 4,000 emoji (astral) code points                 | `"\u{1F600}".repeat(4000)`                                                     | same               |
+| 4,000 code points with invisibles                | `"a\u200B".repeat(2000)`                                                       | same               |
 
 **Rejected (input → first failing step):**
 
@@ -134,13 +134,13 @@ The notation is JavaScript string escapes. The two invalid-UTF-16 cases are serv
 | empty                                  | `""`                                                   | 4 `length`             |
 | spaces only                            | `"   "`                                                | 4 `length`             |
 | TAB, LF and CR only                    | `"\t\n\r "`                                            | 4 `length`             |
-| Unicode whitespace and BOM only        | `" 　﻿"`                                              | 4 `length`             |
+| Unicode whitespace and BOM only        | `"\u00A0\u2028\u3000\uFEFF"`                           | 4 `length`             |
 | 4,001 code points                      | `"a".repeat(4001)`                                     | 4 `length`             |
 | 4,001 after trimming                   | `" " + "a".repeat(4001) + " "`                         | 4 `length`             |
 | 4,001 emoji (astral) code points       | `"\u{1F600}".repeat(4001)`                             | 4 `length`             |
-| each invisible alone                   | `"​"`, `"‌"`, `"‍"`, `"⁠"`                             | 5 `visible`            |
-| invisibles mixed with whitespace       | `" ​\t‌ ‍⁠ "`                                          | 5 `visible`            |
-| internal BOM between invisibles        | `"​﻿​"`                                                | 5 `visible`            |
+| each invisible alone                   | `"\u200B"`, `"\u200C"`, `"\u200D"`, `"\u2060"`         | 5 `visible`            |
+| invisibles mixed with whitespace       | `" \u200B\t\u200C\u00A0\u200D\u2060 "`                 | 5 `visible`            |
+| internal BOM between invisibles        | `"\u200B\uFEFF\u200B"`                                 | 5 `visible`            |
 | null (not a string)                    | `null`                                                 | 1 (`23502`)            |
 | NUL, unpaired surrogate                | `"a\u0000b"`, `"a\uD800b"`                             | server only (S3-G-003) |
 
