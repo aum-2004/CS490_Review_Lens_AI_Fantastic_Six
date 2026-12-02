@@ -85,21 +85,28 @@ function ResponseEditorContent({
   const saveInFlight = useRef(false);
   const deleteInFlight = useRef(false);
   const copyInFlight = useRef(false);
-  const mounted = useRef(true);
+  const mounted = useRef(false);
   const identityEpoch = useRef(0);
-  const baseline = response?.responseText ?? "";
-  const [draft, setDraft] = useState(baseline);
+  const incomingBaseline = response?.responseText ?? "";
+  const [persistedText, setPersistedText] = useState(incomingBaseline);
+  const [draft, setDraft] = useState(incomingBaseline);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [localOperation, setLocalOperation] = useState<"save" | "copy" | "delete" | null>(null);
+  if (persistedText !== incomingBaseline) {
+    setPersistedText(incomingBaseline);
+    if (draft === persistedText) setDraft(incomingBaseline);
+  }
+
   const validation = validateDraft(draft);
-  const dirty = draft !== baseline;
+  const dirty = draft !== incomingBaseline;
   const controlsDisabled = pending || localOperation !== null;
 
   useEffect(() => {
+    mounted.current = true;
     const currentDeleteDialog = deleteDialog.current;
     const currentDiscardDialog = discardDialog.current;
     return () => {
@@ -431,8 +438,7 @@ function ResponseEditorContent({
 }
 
 export function ResponseEditor(props: ResponseEditorProps) {
-  const persistedIdentity = props.response
-    ? `${props.response.id}:${props.response.updatedAt}:${props.response.responseText}`
-    : "new";
-  return <ResponseEditorContent key={`${props.review.id}:${persistedIdentity}`} {...props} />;
+  // G-005 owns the outer account/target key. Within that boundary, only a review change resets
+  // editor-local state; persisted response reconciliation must not discard a dirty draft.
+  return <ResponseEditorContent key={props.review.id} {...props} />;
 }

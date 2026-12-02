@@ -240,6 +240,12 @@ function rethrowAbort(error: unknown, signal?: AbortSignal): void {
   }
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException("The request was aborted.", "AbortError");
+  }
+}
+
 function safeError(code: ErrorCode, status: number | null): ReviewResponseError {
   const messages: Record<ErrorCode, string> = {
     AUTHENTICATION_REQUIRED: "Your session has ended. Please sign in again.",
@@ -259,15 +265,27 @@ async function throwHttpError(response: Response, signal?: AbortSignal): Promise
   let payload: unknown;
   try {
     payload = await readBoundedJson(response);
+    throwIfAborted(signal);
   } catch (error) {
     rethrowAbort(error, signal);
     throw safeError("UNEXPECTED_ERROR", response.status);
   }
   if (
     !isRecord(payload) ||
+    !hasExactKeys(payload, ["success", "error"]) ||
     payload.success !== false ||
     !isRecord(payload.error) ||
-    typeof payload.error.code !== "string"
+    !hasExactKeys(
+      payload.error,
+      Object.hasOwn(payload.error, "fieldErrors")
+        ? ["code", "message", "fieldErrors"]
+        : ["code", "message"],
+    ) ||
+    typeof payload.error.code !== "string" ||
+    typeof payload.error.message !== "string" ||
+    (Object.hasOwn(payload.error, "fieldErrors") &&
+      (!isRecord(payload.error.fieldErrors) ||
+        !Object.values(payload.error.fieldErrors).every((value) => typeof value === "string")))
   ) {
     throw safeError("UNEXPECTED_ERROR", response.status);
   }
@@ -290,7 +308,14 @@ async function throwHttpError(response: Response, signal?: AbortSignal): Promise
 
 async function request(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
   try {
-    return await fetch(url, { credentials: "same-origin", cache: "no-store", ...init, signal });
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...init,
+      signal,
+    });
+    throwIfAborted(signal);
+    return response;
   } catch (error) {
     rethrowAbort(error, signal);
     throw safeError("NETWORK_ERROR", null);
@@ -339,7 +364,9 @@ function parseMutationEnvelope(
 
 async function parseSuccessfulJson(response: Response, signal?: AbortSignal): Promise<unknown> {
   try {
-    return await readBoundedJson(response);
+    const payload = await readBoundedJson(response);
+    throwIfAborted(signal);
+    return payload;
   } catch (error) {
     rethrowAbort(error, signal);
     throw safeError("UNEXPECTED_ERROR", response.status);
@@ -365,6 +392,7 @@ export async function loadReviewResponses(
       : base;
     const response = await request(url, { method: "GET" }, signal);
     if (!response.ok) await throwHttpError(response, signal);
+    if (response.status !== 200) throw safeError("UNEXPECTED_ERROR", response.status);
     const payload = await parseSuccessfulJson(response, signal);
     if (
       !isRecord(payload) ||
@@ -403,6 +431,7 @@ export async function loadReviewResponses(
 
     if (data.nextCursor === null) {
       responses.push(...page);
+      throwIfAborted(signal);
       return responses;
     }
     const nextCursor = parseCursor(data.nextCursor, targetId);
@@ -441,10 +470,11 @@ export async function createReviewResponse(
     signal,
   );
   if (!response.ok) await throwHttpError(response, signal);
+  if (response.status !== 201) throw safeError("UNEXPECTED_ERROR", response.status);
   const parsed = parseMutationEnvelope(await parseSuccessfulJson(response, signal), targetId, {
     reviewId: input.reviewId,
   });
-  if (!parsed) throw safeError("UNEXPECTED_ERROR", response.status);
+  if (!parsed || parsed.status !== "draft") throw safeError("UNEXPECTED_ERROR", response.status);
   return parsed;
 }
 
@@ -476,6 +506,7 @@ export async function updateReviewResponse(
     signal,
   );
   if (!response.ok) await throwHttpError(response, signal);
+  if (response.status !== 200) throw safeError("UNEXPECTED_ERROR", response.status);
   const parsed = parseMutationEnvelope(await parseSuccessfulJson(response, signal), targetId, {
     responseId,
   });
@@ -495,6 +526,7 @@ export async function deleteReviewResponse(
     signal,
   );
   if (!response.ok) await throwHttpError(response, signal);
+  if (response.status !== 200) throw safeError("UNEXPECTED_ERROR", response.status);
   const payload = await parseSuccessfulJson(response, signal);
   if (
     !isRecord(payload) ||

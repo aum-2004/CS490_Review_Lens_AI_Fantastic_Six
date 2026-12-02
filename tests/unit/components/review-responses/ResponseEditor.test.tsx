@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode, useState } from "react";
 import {
   ResponseEditor,
   type ResponseEditorProps,
@@ -275,5 +276,192 @@ describe("ResponseEditor", () => {
       "The server rejected this response safely.",
     );
     expect(textarea()).toHaveValue("Persisted response");
+  });
+
+  test("recovers successful and rejected saves under StrictMode", async () => {
+    const onSave = jest
+      .fn<Promise<void>, [string]>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("private detail"));
+    render(
+      <StrictMode>
+        <ResponseEditor {...defaults} onSave={onSave} />
+      </StrictMode>,
+    );
+
+    fireEvent.change(textarea(), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    expect(await screen.findByText("Response saved.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save response" })).toBeEnabled();
+
+    fireEvent.change(textarea(), { target: { value: "Second" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't save the response. Your draft is still here. Please try again.",
+    );
+    expect(textarea()).toHaveValue("Second");
+    expect(screen.getByRole("button", { name: "Save response" })).toBeEnabled();
+  });
+
+  test("recovers successful and rejected clipboard operations under StrictMode", async () => {
+    const writeText = jest
+      .mocked(navigator.clipboard.writeText)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("denied"));
+    render(
+      <StrictMode>
+        <ResponseEditor {...defaults} response={savedResponse} />
+      </StrictMode>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy saved response" }));
+    expect(await screen.findByText("Saved response copied to the clipboard.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy saved response" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy saved response" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't copy the saved response. Select the text and copy it manually.",
+    );
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Copy saved response" })).toBeEnabled();
+  });
+
+  test("recovers a rejected delete under StrictMode and completes after parent reconciliation", async () => {
+    const onClose = jest.fn();
+    const onDelete = jest.fn<Promise<void>, []>().mockRejectedValueOnce(new Error("failed"));
+
+    function ControlledDelete() {
+      const [response, setResponse] = useState<ReviewResponse | null>(savedResponse);
+      const reconcileDelete = async () => {
+        if (onDelete.mock.calls.length === 0) return onDelete();
+        setResponse(null);
+        await Promise.resolve();
+      };
+      return (
+        <ResponseEditor
+          {...defaults}
+          response={response}
+          onDelete={reconcileDelete}
+          onClose={onClose}
+        />
+      );
+    }
+
+    render(
+      <StrictMode>
+        <ControlledDelete />
+      </StrictMode>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete response" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Delete saved response?" })).getByRole("button", {
+        name: "Delete response",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't delete the response. It is still saved. Please try again.",
+    );
+    const retryDialog = screen.getByRole("dialog", { name: "Delete saved response?" });
+    expect(within(retryDialog).getByRole("button", { name: "Delete response" })).toBeEnabled();
+    fireEvent.click(
+      within(retryDialog).getByRole("button", {
+        name: "Delete response",
+      }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  test("recovers controls when controlled pending clears under StrictMode", () => {
+    const { rerender } = render(
+      <StrictMode>
+        <ResponseEditor {...defaults} response={savedResponse} pending />
+      </StrictMode>,
+    );
+    expect(textarea()).toBeDisabled();
+    rerender(
+      <StrictMode>
+        <ResponseEditor {...defaults} response={savedResponse} pending={false} />
+      </StrictMode>,
+    );
+    expect(textarea()).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save response" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Copy saved response" })).toBeEnabled();
+  });
+
+  test("preserves dirty drafts across same-review refreshes and status changes", () => {
+    const { rerender } = renderEditor({ response: savedResponse });
+    fireEvent.change(textarea(), { target: { value: "Unsaved local draft" } });
+    rerender(
+      <ResponseEditor
+        {...defaults}
+        response={{
+          ...savedResponse,
+          responseText: "Persisted elsewhere",
+          status: "manually_posted",
+          updatedAt: "2026-12-01T00:01:00Z",
+        }}
+      />,
+    );
+    expect(textarea()).toHaveValue("Unsaved local draft");
+  });
+
+  test("adopts refreshed persisted text when clean without remounting on status-only changes", () => {
+    const { rerender } = renderEditor({ response: savedResponse });
+    rerender(
+      <ResponseEditor
+        {...defaults}
+        response={{
+          ...savedResponse,
+          responseText: "Refreshed persisted response",
+          updatedAt: "2026-12-01T00:01:00Z",
+        }}
+      />,
+    );
+    expect(textarea()).toHaveValue("Refreshed persisted response");
+    fireEvent.change(textarea(), { target: { value: "Dirty after refresh" } });
+    rerender(
+      <ResponseEditor
+        {...defaults}
+        response={{
+          ...savedResponse,
+          responseText: "Refreshed persisted response",
+          status: "ready_to_post",
+          updatedAt: "2026-12-01T00:02:00Z",
+        }}
+      />,
+    );
+    expect(textarea()).toHaveValue("Dirty after refresh");
+  });
+
+  test("handles create and edit when the controlled parent reconciles before resolving", async () => {
+    const onSave = jest.fn<Promise<void>, [string]>();
+    function ControlledSave() {
+      const [response, setResponse] = useState<ReviewResponse | null>(null);
+      const reconcileSave = async (text: string) => {
+        onSave(text);
+        setResponse((current) => ({
+          ...savedResponse,
+          ...(current ?? {}),
+          responseText: text,
+          updatedAt: current ? "2026-12-01T00:02:00Z" : savedResponse.updatedAt,
+        }));
+        await Promise.resolve();
+      };
+      return <ResponseEditor {...defaults} response={response} onSave={reconcileSave} />;
+    }
+
+    render(<ControlledSave />);
+    fireEvent.change(textarea(), { target: { value: "Created response" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    expect(await screen.findByText("Response saved.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Edit response" })).toBeInTheDocument();
+    expect(textarea()).toHaveValue("Created response");
+
+    fireEvent.change(textarea(), { target: { value: "Edited response" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith("Edited response"));
+    expect(textarea()).toHaveValue("Edited response");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Discard unsaved changes?" })).toBeNull();
   });
 });

@@ -245,6 +245,35 @@ describe("loadReviewResponses", () => {
     });
   });
 
+  test("preserves cancellation after parsing the final page", async () => {
+    const controller = new AbortController();
+    const reason = new DOMException("navigation changed", "AbortError");
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        success: true,
+        data: { targetId: TARGET_ID, responses: [], nextCursor: null },
+      }),
+    );
+    let readCount = 0;
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: {
+        getReader: () => ({
+          read: async () => {
+            readCount += 1;
+            if (readCount === 1) return { done: false, value: bytes };
+            controller.abort(reason);
+            return { done: true, value: undefined };
+          },
+        }),
+      },
+    } as Response);
+
+    await expect(loadReviewResponses(TARGET_ID, controller.signal)).rejects.toBe(reason);
+  });
+
   test("validates persisted text, statuses, timestamps, associations and exact shapes", async () => {
     const invalidRows = [
       row({ analysisTargetId: OTHER_TARGET_ID }),
@@ -368,6 +397,89 @@ describe("response mutations", () => {
       new Response("x", { headers: { "content-length": String(2_097_153) } }),
     );
     await expect(loadReviewResponses(TARGET_ID)).rejects.toMatchObject({
+      code: "UNEXPECTED_ERROR",
+    });
+  });
+
+  test("validates the complete error envelope without exposing its diagnostics", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          success: false,
+          error: {
+            code: "INVALID_RESPONSE",
+            message: "private diagnostic",
+            fieldErrors: { responseText: "private field diagnostic" },
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    await expect(
+      createReviewResponse(TARGET_ID, { reviewId: REVIEW_ID_1, responseText: "Valid" }),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: "Check the response details and try again.",
+    });
+
+    const malformed = [
+      { success: false, error: { code: "INVALID_RESPONSE" } },
+      { success: false, error: { code: "INVALID_RESPONSE", message: 123 } },
+      {
+        success: false,
+        error: { code: "INVALID_RESPONSE", message: "x", fieldErrors: ["invalid"] },
+      },
+      {
+        success: false,
+        error: { code: "INVALID_RESPONSE", message: "x", fieldErrors: { responseText: 1 } },
+      },
+      { success: false, error: { code: "INVALID_RESPONSE", message: "x", extra: true } },
+      { success: false, error: { code: "INVALID_RESPONSE", message: "x" }, extra: true },
+    ];
+    for (const payload of malformed) {
+      fetchMock.mockResolvedValueOnce(Response.json(payload, { status: 400 }));
+      await expect(
+        createReviewResponse(TARGET_ID, { reviewId: REVIEW_ID_1, responseText: "Valid" }),
+      ).rejects.toMatchObject({ code: "UNEXPECTED_ERROR" });
+    }
+  });
+
+  test("requires each operation's exact success status and draft create state", async () => {
+    fetchMock.mockResolvedValueOnce(listPage([], null, TARGET_ID));
+    await expect(loadReviewResponses(TARGET_ID)).resolves.toEqual([]);
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { success: true, data: { targetId: TARGET_ID, responses: [], nextCursor: null } },
+        { status: 201 },
+      ),
+    );
+    await expect(loadReviewResponses(TARGET_ID)).rejects.toMatchObject({
+      code: "UNEXPECTED_ERROR",
+    });
+
+    fetchMock.mockResolvedValueOnce(mutation(row(), 200));
+    await expect(
+      createReviewResponse(TARGET_ID, { reviewId: REVIEW_ID_1, responseText: "Valid" }),
+    ).rejects.toMatchObject({ code: "UNEXPECTED_ERROR" });
+
+    fetchMock.mockResolvedValueOnce(mutation(row({ status: "ready_to_post" }), 201));
+    await expect(
+      createReviewResponse(TARGET_ID, { reviewId: REVIEW_ID_1, responseText: "Valid" }),
+    ).rejects.toMatchObject({ code: "UNEXPECTED_ERROR" });
+
+    fetchMock.mockResolvedValueOnce(mutation(row(), 201));
+    await expect(
+      updateReviewResponse(TARGET_ID, RESPONSE_ID_1, { responseText: "Valid" }),
+    ).rejects.toMatchObject({ code: "UNEXPECTED_ERROR" });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { success: true, data: { targetId: TARGET_ID, responseId: RESPONSE_ID_1 } },
+        { status: 201 },
+      ),
+    );
+    await expect(deleteReviewResponse(TARGET_ID, RESPONSE_ID_1)).rejects.toMatchObject({
       code: "UNEXPECTED_ERROR",
     });
   });
