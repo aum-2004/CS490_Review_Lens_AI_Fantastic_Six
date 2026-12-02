@@ -21,6 +21,7 @@ test("authenticated frontend shares editor state, reopens after reload, isolates
   page,
 }) => {
   let saved: ReviewResponse | null = null;
+  let mutations = 0;
   await page.route("**/api/analysis-targets/*/review-responses**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -34,6 +35,7 @@ test("authenticated frontend shares editor state, reopens after reload, isolates
         nextCursor: null,
       });
     if (request.method() === "POST") {
+      mutations += 1;
       const body = request.postDataJSON();
       saved = {
         id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
@@ -47,15 +49,19 @@ test("authenticated frontend shares editor state, reopens after reload, isolates
       return json({ targetId, response: saved }, 201);
     }
     if (request.method() === "PATCH" && saved) {
+      mutations += 1;
+      const change = request.postDataJSON();
       saved = {
         ...saved,
-        responseText: request.postDataJSON().responseText,
-        status: "draft",
+        responseText: change.responseText ?? saved.responseText,
+        status:
+          change.status ?? (change.responseText !== saved.responseText ? "draft" : saved.status),
         updatedAt: "2026-12-02T12:01:00Z",
       };
       return json({ targetId, response: saved });
     }
     if (request.method() === "DELETE" && saved) {
+      mutations += 1;
       const responseId = saved.id;
       saved = null;
       return json({ targetId, responseId });
@@ -66,10 +72,28 @@ test("authenticated frontend shares editor state, reopens after reload, isolates
   await expect(page).toHaveURL(targetPath);
   const browser = page.getByRole("region", { name: "Review browser" });
   const manager = page.getByLabel("Response Manager", { exact: true });
+  const stats = manager.getByRole("region", { name: "Response statistics" });
+  const metric = (label: string) =>
+    stats.getByText(label, { exact: true }).locator("..").locator("p").last();
+  await expect(metric("Total reviews")).toHaveText("1");
+  await expect(metric("No response")).toHaveText("1");
   await browser.getByRole("button", { name: "Write a response" }).click();
   await page.getByLabel("Your response *").fill("Thank you for visiting our bakery.");
   await page.getByRole("button", { name: "Save response", exact: true }).click();
   await expect(manager).toContainText("Thank you for visiting our bakery.");
+  await expect(metric("Draft")).toHaveText("1");
+  await manager.getByLabel("Response status", { exact: true }).selectOption("ready_to_post");
+  await expect(metric("Ready to Post")).toHaveText("1");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const beforeCopy = mutations;
+  await page.getByRole("button", { name: "Copy saved response" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("Thank you for visiting our bakery.");
+  expect(mutations).toBe(beforeCopy);
+  await expect(metric("Ready to Post")).toHaveText("1");
+  await manager.getByLabel("Response status", { exact: true }).selectOption("manually_posted");
+  await expect(metric("Manually Posted")).toHaveText("1");
   await page.screenshot({ path: "test-results/g005-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -80,6 +104,9 @@ test("authenticated frontend shares editor state, reopens after reload, isolates
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
   await page.reload();
+  await expect(manager.getByLabel("Response status", { exact: true })).toHaveValue(
+    "manually_posted",
+  );
   await manager.getByRole("button", { name: "Open saved response" }).click();
   await expect(page.getByLabel("Your response *")).toHaveValue(
     "Thank you for visiting our bakery.",
@@ -87,12 +114,22 @@ test("authenticated frontend shares editor state, reopens after reload, isolates
   await page.getByLabel("Your response *").fill("We appreciate your feedback.");
   await page.getByRole("button", { name: "Save response", exact: true }).click();
   await expect(manager).toContainText("We appreciate your feedback.");
+  await expect(metric("Draft")).toHaveText("1");
+  await expect(metric("Manually Posted")).toHaveText("0");
+  await manager.getByLabel("Filter by response status").selectOption("manually_posted");
+  await expect(manager).toContainText("No reviews match this response filter.");
+  await expect(metric("Total reviews")).toHaveText("1");
+  await expect(browser.getByRole("list", { name: "Saved reviews" })).toContainText(
+    "Saved review for A bakery",
+  );
+  await manager.getByLabel("Filter by response status").selectOption("all");
   await page
     .getByLabel("Response editor", { exact: true })
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
   await page.goto(`/analysis-targets/${targetB}`);
   await expect(manager).toContainText("No saved response");
+  await expect(metric("No response")).toHaveText("1");
   await expect(manager).not.toContainText("We appreciate your feedback.");
   await page.goto(targetPath);
   await browser.getByRole("button", { name: "Open saved response" }).click();

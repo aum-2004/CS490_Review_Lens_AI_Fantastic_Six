@@ -2,8 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  // Auth tests use their own local provider; run with npm run test:e2e:auth.
-  testIgnore: "**/auth/**",
+  // These suites have dedicated local services/configurations and opt-in npm commands.
+  testIgnore: ["**/auth/**", "**/response-db/**"],
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,

@@ -72,6 +72,171 @@ const workspace = (
   props: Partial<{ userId: string; targetId: string; reviews: ReviewDisplay[] }> = {},
 ) => <ResponseWorkspace userId="user-a" targetId="target-a" reviews={reviews} {...props} />;
 
+const statistic = (label: string) =>
+  within(screen.getByRole("region", { name: "Response statistics" })).getByText(label, {
+    exact: true,
+  }).nextElementSibling;
+
+it("keeps complete-dataset counts independent of both response and browser filters", async () => {
+  const allReviews = [
+    ...reviews,
+    { ...reviews[0], id: "review-c", text: "Third review" },
+    { ...reviews[0], id: "review-d", text: "Fourth review" },
+  ];
+  load.mockResolvedValueOnce([
+    saved,
+    { ...saved, id: "response-b", reviewId: "review-b", status: "ready_to_post" },
+    { ...saved, id: "response-c", reviewId: "review-c", status: "manually_posted" },
+  ]);
+  render(workspace({ reviews: allReviews }));
+  await screen.findByRole("region", { name: "Response statistics" });
+  expect(statistic("Total reviews")).toHaveTextContent("4");
+  for (const label of ["No response", "Draft", "Ready to Post", "Manually Posted"])
+    expect(statistic(label)).toHaveTextContent("1");
+  fireEvent.change(screen.getByLabelText("Minimum rating"), { target: { value: "4" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(within(browser()).getByText("3 matching reviews")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "ready_to_post" },
+  });
+  expect(
+    within(manager()).getByRole("list", { name: "Reviews and saved responses" }),
+  ).toHaveTextContent("Long queue");
+  expect(within(browser()).getByRole("list", { name: "Saved reviews" })).not.toHaveTextContent(
+    "Long queue",
+  );
+  expect(statistic("Total reviews")).toHaveTextContent("4");
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "none" },
+  });
+  expect(within(manager()).getByRole("list")).toHaveTextContent("Fourth review");
+  expect(screen.queryByLabelText("Response status")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "all" },
+  });
+  expect(within(manager()).getByRole("list").children).toHaveLength(4);
+});
+
+it("shows persisted status until confirmation, serializes changes, and reconciles counts and filtered rows", async () => {
+  load.mockResolvedValueOnce([saved]);
+  render(workspace());
+  await screen.findByLabelText("Response status");
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "draft" },
+  });
+  const pending = deferred<ReviewResponse>();
+  update.mockReturnValueOnce(pending.promise);
+  fireEvent.change(screen.getByLabelText("Response status"), {
+    target: { value: "ready_to_post" },
+  });
+  expect(screen.getByLabelText("Response status")).toHaveValue("draft");
+  expect(screen.getByLabelText("Response status")).toBeDisabled();
+  expect(screen.getByLabelText("Filter by response status")).toBeDisabled();
+  expect(statistic("Draft")).toHaveTextContent("1");
+  fireEvent.change(screen.getByLabelText("Response status"), {
+    target: { value: "manually_posted" },
+  });
+  expect(update).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve({ ...saved, status: "ready_to_post" }));
+  expect(statistic("Draft")).toHaveTextContent("0");
+  expect(statistic("Ready to Post")).toHaveTextContent("1");
+  expect(within(manager()).getByText("No reviews match this response filter.")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "all" },
+  });
+  update.mockResolvedValueOnce({ ...saved, status: "manually_posted" });
+  fireEvent.change(screen.getByLabelText("Response status"), {
+    target: { value: "manually_posted" },
+  });
+  await waitFor(() => expect(statistic("Manually Posted")).toHaveTextContent("1"));
+  fireEvent.click(within(manager()).getByRole("button", { name: "Open saved response" }));
+  fireEvent.change(screen.getByLabelText("Your response *"), { target: { value: "New wording" } });
+  update.mockResolvedValueOnce({ ...saved, responseText: "New wording", status: "draft" });
+  fireEvent.click(screen.getByRole("button", { name: "Save response" }));
+  await waitFor(() => expect(statistic("Draft")).toHaveTextContent("1"));
+  expect(statistic("Manually Posted")).toHaveTextContent("0");
+  expect(screen.getByLabelText("Response status")).toHaveValue("draft");
+});
+
+it("retains persisted status on rejection and hides statistics when authoritative recovery fails", async () => {
+  load.mockResolvedValueOnce([saved]);
+  render(workspace());
+  await screen.findByLabelText("Response status");
+  update.mockRejectedValueOnce(new Error("offline"));
+  load.mockResolvedValueOnce([saved]);
+  fireEvent.change(screen.getByLabelText("Response status"), {
+    target: { value: "ready_to_post" },
+  });
+  await waitFor(() => expect(screen.getByLabelText("Response status")).toBeEnabled());
+  expect(screen.getByLabelText("Response status")).toHaveValue("draft");
+  expect(statistic("Draft")).toHaveTextContent("1");
+  expect(within(manager()).getByRole("alert")).toHaveTextContent("couldn't confirm");
+  update.mockRejectedValueOnce(new Error("offline"));
+  load.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.change(screen.getByLabelText("Response status"), {
+    target: { value: "ready_to_post" },
+  });
+  await screen.findByRole("button", { name: "Retry loading responses" });
+  expect(screen.queryByRole("region", { name: "Response statistics" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Response status")).not.toBeInTheDocument();
+});
+
+it("preserves response filters and drafts through same-target refresh and resets filters across account/target scopes", async () => {
+  load.mockResolvedValue([saved]);
+  const view = render(workspace());
+  await screen.findByLabelText("Filter by response status");
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "draft" },
+  });
+  fireEvent.click(within(browser()).getByRole("button", { name: "Open saved response" }));
+  fireEvent.change(screen.getByLabelText("Your response *"), {
+    target: { value: "Unsaved draft" },
+  });
+  view.rerender(workspace({ reviews: [...reviews, { ...reviews[0], id: "review-c" }] }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Filter by response status")).toHaveValue("draft"),
+  );
+  expect(statistic("Total reviews")).toHaveTextContent("3");
+  expect(statistic("No response")).toHaveTextContent("2");
+  expect(screen.getByLabelText("Your response *")).toHaveValue("Unsaved draft");
+  load.mockResolvedValue([]);
+  view.rerender(workspace({ userId: "user-b" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Filter by response status")).toHaveValue("all"),
+  );
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "none" },
+  });
+  view.rerender(workspace({ userId: "user-b", targetId: "target-b" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Filter by response status")).toHaveValue("all"),
+  );
+  expect(screen.queryByLabelText("Response editor")).not.toBeInTheDocument();
+});
+
+it("uses all 1,007 reviews for statistics while paginating a response filter and resets the page on filter changes", async () => {
+  const largeReviews = Array.from({ length: 1007 }, (_, n) => ({
+    ...reviews[0],
+    id: `large-${n}`,
+    text: `Large review ${n}`,
+  }));
+  render(workspace({ reviews: largeReviews }));
+  await screen.findByLabelText("Filter by response status");
+  expect(statistic("Total reviews")).toHaveTextContent("1007");
+  expect(statistic("No response")).toHaveTextContent("1007");
+  fireEvent.click(screen.getByRole("button", { name: "Next responses" }));
+  expect(screen.getByText("Page 2 of 41")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "none" },
+  });
+  expect(screen.getByText("Page 1 of 41")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+    target: { value: "draft" },
+  });
+  expect(screen.getByText("No reviews match this response filter.")).toBeVisible();
+  expect(statistic("Total reviews")).toHaveTextContent("1007");
+});
+
 it("opens from both surfaces, shares saved state, and deletes only after confirmation", async () => {
   render(workspace());
   await waitFor(() =>

@@ -1,0 +1,2 @@
+# The optional WSL/PostgREST browser-test launcher must remain executable as a shell script.
+tests/db/response-e2e-server.sh text eol=lf

@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
 import type { ReviewDisplay } from "@/components/reviews/ReviewList";
 import { Button } from "@/components/ui/Button";
+import {
+  filterResponseReviews,
+  getResponseStatistics,
+} from "@/lib/review-responses/response-filters";
+import type { ResponseStatusFilter as ResponseStatusFilterValue } from "@/types/review-response";
 import { ResponseEditor } from "./ResponseEditor";
 import { ResponseManager } from "./ResponseManager";
+import { ResponseStatistics } from "./ResponseStatistics";
+import { ResponseStatusControl } from "./ResponseStatusControl";
+import { ResponseStatusFilter } from "./ResponseStatusFilter";
 import { useResponseWorkspace } from "./useResponseWorkspace";
 
 export function ResponseWorkspace(props: {
@@ -26,6 +34,16 @@ function ResponseWorkspaceContent({
   reviews: ReviewDisplay[];
 }) {
   const { controller, snapshot } = useResponseWorkspace(userId, targetId, reviews);
+  const [responseFilter, setResponseFilter] = useState<ResponseStatusFilterValue>("all");
+  const matchingReviews = useMemo(
+    () => filterResponseReviews(reviews, snapshot.responses, responseFilter),
+    [reviews, snapshot.responses, responseFilter],
+  );
+  const counts = useMemo(
+    () =>
+      snapshot.loadState === "ready" ? getResponseStatistics(reviews, snapshot.responses) : null,
+    [reviews, snapshot.responses, snapshot.loadState],
+  );
   const editor = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const selected = reviews.find(({ id }) => id === snapshot.selectedReviewId);
@@ -91,6 +109,26 @@ function ResponseWorkspaceContent({
         snapshot={snapshot}
         onOpen={open}
         onRetry={() => void controller.retry()}
+        matchingReviews={matchingReviews}
+        toolbar={
+          counts && (
+            <div className="space-y-4">
+              <ResponseStatistics counts={counts} />
+              <ResponseStatusFilter
+                value={responseFilter}
+                onChange={setResponseFilter}
+                disabled={snapshot.pending || snapshot.loadState !== "ready"}
+              />
+            </div>
+          )
+        }
+        renderStatusControl={(response) => (
+          <ResponseStatusControl
+            status={response.status}
+            pending={snapshot.pending || snapshot.loadState !== "ready"}
+            onChange={(status) => controller.changeStatus(response.reviewId, status)}
+          />
+        )}
       />
     </div>
   );

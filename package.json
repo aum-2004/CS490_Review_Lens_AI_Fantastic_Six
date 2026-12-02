@@ -23,6 +23,7 @@
     "test:qa": "jest --runInBand tests/unit/qa-harness",
     "test:e2e": "playwright test",
     "test:e2e:auth": "playwright test --config=playwright.auth.config.ts",
+    "test:e2e:responses:db": "playwright test --config=playwright.response-db.config.ts",
     "test:db": "bash tests/db/run.sh"
   },
   "dependencies": {
