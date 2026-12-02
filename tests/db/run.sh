@@ -54,4 +54,7 @@ bash tests/db/save-analysis-as-concurrency.test.sh "$db"
 echo "Running two-session Q&A history clear regression"
 bash tests/db/clear-review-qa-history-concurrency.test.sh "$db"
 
+echo "Running two-session review response security regressions"
+bash tests/db/review-responses-security-concurrency.test.sh "$db"
+
 echo "All database tests passed."
