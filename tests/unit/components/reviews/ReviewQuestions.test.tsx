@@ -58,6 +58,9 @@ it.each(["What stands out?", "What do customers praise?", "What could be improve
 
 it("submits a trimmed question with the active target and displays the answer", async () => {
   render(<ReviewQuestions {...props} />);
+  expect(
+    screen.getByText(/A successful collection can still create a dataset larger than Q&A supports/),
+  ).toHaveTextContent("The reviews remain saved and available for browsing and export.");
   expect(screen.getByText(/Active target:/)).toHaveTextContent("Bakery · Google Maps");
   expect(screen.getByText(/Active target:/)).toHaveTextContent(
     "Each account can make 30 attempts within 24 hours. Failed answer-service attempts also count.",

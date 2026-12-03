@@ -105,7 +105,7 @@ with its own function, and it always creates a new row or fails with a reason.
 
 ## Merge-only guarantee and the completeness signal
 
-The Outscraper request is `reviewsLimit=30`, `sort=most_relevant`. The result contract the
+The Outscraper request is `reviewsLimit=50`, `sort=most_relevant`. The result contract the
 adapter reads (`status`, `data[]`, per-review fields) carries no total count, cursor, or "this is
 the complete dataset" flag. Every response is therefore a bounded, possibly partial sample.
 Consequently:

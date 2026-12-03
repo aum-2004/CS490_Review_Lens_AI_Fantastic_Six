@@ -14,7 +14,7 @@ import type { QaActor } from "./contract";
  * - `GET /auth/v1/user`: verifies the fake session token, so the REAL `getAuthenticatedUser`
  *   (S1-009) runs, including its 401 → signed-out and 5xx → unavailable mapping;
  * - `GET /rest/v1/analysis_targets` and `/rest/v1/reviews`: a PostgREST subset (`select`, `eq.`,
- *   `order`, `limit`, `Prefer: count=exact`) over in-memory rows built from fixture datasets.
+ *   `order`, `offset`, `limit`, `Prefer: count=exact`) over in-memory rows built from fixture datasets.
  *
  * NOT emulated: Row Level Security. Rows are filtered only by the query's own `eq.` filters, so
  * a foreign target is denied only if the application's ownership checks deny it. That is
@@ -211,8 +211,9 @@ export function createFakeSupabase(datasets: readonly QaFixtureDataset[]): FakeS
     }
     rows = applyOrder(rows, url.searchParams.get("order"));
     const total = rows.length;
+    const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = url.searchParams.get("limit");
-    if (limit !== null) rows = rows.slice(0, Number(limit));
+    rows = rows.slice(offset, limit === null ? undefined : offset + Number(limit));
     const columns = (url.searchParams.get("select") ?? "*").split(",");
     if (!columns.includes("*")) {
       rows = rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]])));
@@ -220,7 +221,11 @@ export function createFakeSupabase(datasets: readonly QaFixtureDataset[]): FakeS
     const wantsCount = /count=exact/.test(headers.get("Prefer") ?? "");
     return json(structuredClone(rows), {
       headers: wantsCount
-        ? { "Content-Range": rows.length ? `0-${rows.length - 1}/${total}` : `*/${total}` }
+        ? {
+            "Content-Range": rows.length
+              ? `${offset}-${offset + rows.length - 1}/${total}`
+              : `*/${total}`,
+          }
         : {},
     });
   };

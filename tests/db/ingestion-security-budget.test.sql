@@ -55,7 +55,7 @@ do $$ declare payload jsonb; code text; identity jsonb := '{"placeId":"ChIJExpec
   perform ('2026-11-07T12:00:00.'||repeat('0',44)||'Z')::timestamptz;
   foreach code in array array['count','bytes','text','reviewer','url','source_id','date','metadata','identity'] loop
     payload:='[{"text":"valid","rating":4}]';
-    if code='count' then select jsonb_agg(jsonb_build_object('text','valid','rating',4)) into payload from generate_series(1,31); end if;
+    if code='count' then select jsonb_agg(jsonb_build_object('text','valid','rating',4)) into payload from generate_series(1,51); end if;
     if code='bytes' then payload:=jsonb_build_array(jsonb_build_object('text','valid','rating',4,'ignored',repeat('x',2097153))); end if;
     if code='text' then payload:=jsonb_build_array(jsonb_build_object('text',repeat('x',10001),'rating',4)); end if;
     if code='reviewer' then payload:=jsonb_build_array(jsonb_build_object('text','valid','rating',4,'reviewer_name',repeat('x',201))); end if;

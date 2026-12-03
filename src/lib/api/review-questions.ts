@@ -74,7 +74,7 @@ export async function askReviewQuestion(
     const messages: Record<string, string> = {
       NO_REVIEW_DATA: "No saved reviews are available for this target. Complete ingestion first.",
       REVIEW_CONTEXT_TOO_LARGE:
-        "This target's saved reviews exceed the supported Q&A size. Try another target.",
+        "This target's saved reviews exceed the supported Q&A context size. They remain saved and available for browsing and export.",
       REVIEW_CONTEXT_UNAVAILABLE:
         "We couldn't load the saved reviews for this question. Please try again.",
       REQUEST_TOO_LARGE:

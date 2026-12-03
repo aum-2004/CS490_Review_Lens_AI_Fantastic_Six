@@ -48,7 +48,7 @@ The refresh POST also returns `503 INGESTION_DISABLED` when the flag is off, bef
 database/provider work. Read-only status GET remains available. New starts are
 limited in the database to five reservations per owner per rolling 24 hours
 (`429 INGESTION_START_LIMIT`); rejected/uncertain reservations still count.
-Provider results have a streamed 2 MiB limit and completion accepts at most 30
+Provider results have a streamed 2 MiB limit and completion accepts at most 50
 reviews with bounded fields/metadata, independently checked by the completion RPC.
 `503 INGESTION_RESULT_LIMIT` retains an accepted job/hold without partial insertion.
 

@@ -121,7 +121,7 @@ held/successful attempts are returned before applying the new-reservation cap.
 Start-limit feedback is safe HTTP 429 and no provider call follows a denied reservation.
 
 Provider result bodies are streamed with a 2 MiB maximum before parsing. Only
-30 reviews may complete an attempt. App and SQL checks independently enforce
+50 reviews may complete an attempt. App and SQL checks independently enforce
 2 MiB completion JSON, 10,000-character text, 200-character reviewer/business names,
 256-character source IDs, 2,048-character review URLs, 64-character dates and
 16 KiB compact metadata/identity budgets in the app. SQL allows 32 KiB of

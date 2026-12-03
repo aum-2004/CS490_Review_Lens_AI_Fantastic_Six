@@ -22,9 +22,17 @@ subset from the dataset represented by the ingestion summary.
 
 The initial policy supports at most **100 reviews** and **32,768 UTF-8 bytes** of
 serialized evidence, including target identification and JSON framing/escaping.
-Current provider ingestion caps one completed run at 30 reviews, but imported or
+Current provider ingestion caps one completed run at 50 reviews, but imported or
 older datasets may be larger. Every otherwise valid dataset must still fit the
 byte budget. Limits are application constants, not browser-controlled options.
+
+The ingestion count cap and Q&A evidence budget are independent. A successful
+50-review collection can exceed the Q&A byte budget when the complete serialized
+UTF-8 evidence is large enough, while a smaller or shorter-text dataset may fit.
+The result depends on the actual projected evidence, not a fixed review count.
+Q&A refuses an oversized dataset with `REVIEW_CONTEXT_TOO_LARGE` and does not
+truncate, sample or summarize it. All ingested reviews remain saved for browsing
+and export.
 
 The database read selects five review columns and at most 101 rows. An exact count
 detects a too-large dataset or a project Max Rows cap below the requested limit.

@@ -217,7 +217,7 @@ reset role;
 -- ---------------------------------------------------------------------------------------------
 set role service_role;
 do $$
-declare reviews31 jsonb;
+declare reviews51 jsonb;
 begin
   -- An identity that does not match the stored Place ID.
   begin
@@ -228,12 +228,12 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'Identity mismatch' then raise; end if;
   end;
-  -- A result over the 30-review request limit.
+  -- A result over the 50-review request limit.
   select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('text', 'Over limit ' || n, 'rating', 4,
-    'source_review_id', 'over-' || n)) into reviews31 from pg_catalog.generate_series(1, 31) n;
+    'source_review_id', 'over-' || n)) into reviews51 from pg_catalog.generate_series(1, 51) n;
   begin
     perform public.finish_ingestion_attempt(current_setting('test.midmerge')::uuid, 'c3120000-0000-4000-8000-0000000000f1',
-      reviews31, 0, '{"placeId":"ChIJKnownGoodF1","businessName":"Known Good F1"}'::jsonb, null);
+      reviews51, 0, '{"placeId":"ChIJKnownGoodF1","businessName":"Known Good F1"}'::jsonb, null);
     raise exception 'an over-limit result was completed';
   exception when invalid_parameter_value then
     if sqlerrm <> 'INGESTION_RESULT_LIMIT' then raise; end if;

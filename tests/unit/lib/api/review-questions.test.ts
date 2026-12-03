@@ -105,7 +105,7 @@ it.each(["insufficient_evidence", "out_of_scope"])("accepts the %s outcome", asy
 
 it.each([
   ["NO_REVIEW_DATA", "Complete ingestion first"],
-  ["REVIEW_CONTEXT_TOO_LARGE", "exceed the supported Q&A size"],
+  ["REVIEW_CONTEXT_TOO_LARGE", "remain saved and available for browsing and export"],
   ["REVIEW_CONTEXT_UNAVAILABLE", "couldn't load the saved reviews"],
   ["REQUEST_TOO_LARGE", "Try a shorter question"],
   ["QA_REQUEST_TOO_LARGE", "Try a shorter question"],

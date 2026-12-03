@@ -661,8 +661,8 @@ describe("completing a refresh", () => {
     ["an unavailable provider", "unavailable" as const, "PROVIDER_UNAVAILABLE"],
     ["a malformed provider response", "malformed" as const, "RESULT_LOOKUP_UNAVAILABLE"],
     [
-      "a result over the 30-review limit",
-      { reviews: Array.from({ length: 31 }, (_, n) => review(`over-${n}`, `Review ${n}`, 4)) },
+      "a result over the 50-review limit",
+      { reviews: Array.from({ length: 51 }, (_, n) => review(`over-${n}`, `Review ${n}`, 4)) },
       "INGESTION_RESULT_LIMIT",
     ],
   ])(

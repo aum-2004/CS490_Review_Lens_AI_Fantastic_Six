@@ -56,14 +56,52 @@ protection is not claimed by this implementation; keep INGESTION_ENABLED off unt
 that decision and the other live-use prerequisites are satisfied.
 
 Provider result bodies are streamed with a 2 MiB ceiling. Completion accepts at
-most 30 reviews, bounded review fields and metadata, and a bounded business identity;
+most 50 reviews, bounded review fields and metadata, and a bounded business identity;
 the completion RPC independently enforces limits before inserting anything.
 Metadata uses a 16 KiB compact JSON application limit and a 32 KiB jsonb::text SQL
 allowance so PostgreSQL's rendering spaces do not reject an application-valid
 batch. The remaining count/field guards are unchanged.
+The review count was raised from 30 to 50 by forward migration
+`20261201130000_raise_ingestion_review_limit_to_50.sql`; all existing size, field,
+identity, ownership and transaction checks remain in force.
 INGESTION_RESULT_LIMIT preserves the accepted binding and submission hold and saves
 no partial batch. Investigate the provider result and storage limits with the project
 team; starting another paid job is not a recovery step.
+
+## Deployment ordering for the 50-review migration
+
+The PR branch ends with migration `20261201130000_raise_ingestion_review_limit_to_50.sql`.
+The local `origin/main` history also contains the later
+`20261202000000_create_review_responses.sql` migration (S3-G-001). If that later version
+has already been applied to the hosted database while `20261201130000` is still absent
+from the remote migration ledger, a normal `supabase db push --remote --dry-run` can
+reject the earlier pending file as out of order. Do not assume it will include that
+older pending migration automatically.
+
+After merging the current `main`, first inspect `supabase migration list --remote` in
+the approved deployment environment. Then run:
+
+```sh
+supabase db push --remote --dry-run --include-all
+```
+
+`--include-all` selects every local migration version missing from remote history,
+including the earlier `20261201130000` version when it is unrecorded; already recorded
+versions such as S3-G-001's later migration are skipped. Review the entire dry-run list
+in timestamp order, including any other merged but unrecorded versions. Continue only
+when each listed migration is expected and the 50-review migration is present. After
+the deployment reviewer approves that exact output, apply with:
+
+```sh
+supabase db push --remote --include-all
+```
+
+Do not use `migration repair` to mark the review-limit migration applied: the SQL must
+run. Recheck `supabase migration list --remote` afterward. The commands in this note
+are an operator procedure, not evidence that a hosted migration list or push was run
+for this PR. Supabase documents `--dry-run` as a print-only preview and
+`--include-all` as including every local migration absent from remote history in its
+[CLI reference](https://supabase.com/docs/reference/cli/supabase-db-push).
 
 When INGESTION_ENABLED is off, refresh returns INGESTION_DISABLED before any
 database/provider reconciliation. Read-only status remains available and signed

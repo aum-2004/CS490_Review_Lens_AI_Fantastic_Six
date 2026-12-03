@@ -46,7 +46,7 @@ describe("Outscraper API client", () => {
     const [url, options] = mockFetch.mock.calls[0];
 
     expect(url.searchParams.get("query")).toBe(placeId);
-    expect(url.searchParams.get("reviewsLimit")).toBe("30");
+    expect(url.searchParams.get("reviewsLimit")).toBe("50");
     expect(options.headers["X-API-KEY"]).toBe("test-api-key");
   });
 
@@ -140,7 +140,7 @@ describe("Outscraper API client", () => {
 
     expect(url.pathname).toBe("/google-maps-reviews");
     expect(url.searchParams.get("query")).toBe(placeId);
-    expect(url.searchParams.get("reviewsLimit")).toBe("30");
+    expect(url.searchParams.get("reviewsLimit")).toBe("50");
     expect(url.searchParams.get("async")).toBe("true");
     expect(options.headers["X-API-KEY"]).toBe("test-api-key");
   });

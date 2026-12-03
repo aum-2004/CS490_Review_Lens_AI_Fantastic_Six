@@ -56,7 +56,7 @@ it.each(["count", "bytes", "text", "url", "reviewer", "source_id", "metadata", "
   (limit) => {
     let rows: Record<string, unknown>[] = [{ text: "valid", rating: 4 }];
     const identity = { businessName: "Synthetic" };
-    if (limit === "count") rows = Array.from({ length: 31 }, () => ({ text: "valid", rating: 4 }));
+    if (limit === "count") rows = Array.from({ length: 51 }, () => ({ text: "valid", rating: 4 }));
     if (limit === "bytes") rows[0].ignored = "x".repeat(MAX_PROVIDER_RESULT_BYTES + 1);
     if (limit === "text") rows[0].text = "x".repeat(10001);
     if (limit === "url")
@@ -95,10 +95,10 @@ it("accepts review URL, reviewer name and source ID exactly at their character l
     ),
   ).not.toThrow();
 });
-it("permits the supported 30-review batch at the review text boundary", () => {
+it("permits the supported 50-review batch at the review text boundary", () => {
   expect(() =>
     assertIngestionResultWithinLimits(
-      Array.from({ length: 30 }, () => ({ text: "x".repeat(10000), rating: 4 })),
+      Array.from({ length: 50 }, () => ({ text: "x".repeat(10000), rating: 4 })),
       { businessName: "Synthetic" },
     ),
   ).not.toThrow();
@@ -135,7 +135,25 @@ it.each(["flat", "nested"])(
           locationLink: "https://maps.google.com/synthetic",
         },
       });
-      const oversized = Array.from({ length: 31 }, () => reviews[0]);
+
+      const supported = Array.from({ length: 50 }, (_, index) => ({
+        ...reviews[0],
+        review_id: `supported-${index}`,
+      }));
+      const supportedData =
+        shape === "flat" ? supported : [{ ...reviews[0], reviews_data: supported }];
+      const accepted = await getOutscraperResult(
+        "synthetic-job",
+        "ChIJSynthetic",
+        async () => new Response(JSON.stringify({ status: "Success", data: supportedData })),
+      );
+      expect(accepted.status).toBe("completed");
+      if (accepted.status === "completed") expect(accepted.reviews).toHaveLength(50);
+
+      const oversized = Array.from({ length: 51 }, (_, index) => ({
+        ...reviews[0],
+        review_id: `oversized-${index}`,
+      }));
       const oversizedData =
         shape === "flat"
           ? oversized
