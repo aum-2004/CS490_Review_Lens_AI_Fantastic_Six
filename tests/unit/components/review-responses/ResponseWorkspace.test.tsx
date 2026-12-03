@@ -221,20 +221,27 @@ it("uses all 1,007 reviews for statistics while paginating a response filter and
     text: `Large review ${n}`,
   }));
   render(workspace({ reviews: largeReviews }));
-  await screen.findByLabelText("Filter by response status");
-  expect(statistic("Total reviews")).toHaveTextContent("1007");
-  expect(statistic("No response")).toHaveTextContent("1007");
-  fireEvent.click(screen.getByRole("button", { name: "Next responses" }));
-  expect(screen.getByText("Page 2 of 41")).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+  // The separate Review Browser renders the complete fixture. Keep manager queries within its
+  // panel so accessibility/label lookup does not repeatedly scan 1,007 unrelated browser rows.
+  const responseManager = within(screen.getByRole("region", { name: "Response Manager" }));
+  const filter = await responseManager.findByLabelText("Filter by response status");
+  const statistics = within(responseManager.getByRole("region", { name: "Response statistics" }));
+  const count = (label: string) => statistics.getByText(label, { exact: true }).nextElementSibling;
+  expect(count("Total reviews")).toHaveTextContent("1007");
+  expect(count("No response")).toHaveTextContent("1007");
+  expect(responseManager.getAllByRole("listitem")).toHaveLength(25);
+  fireEvent.click(responseManager.getByRole("button", { name: "Next responses" }));
+  expect(responseManager.getByText("Page 2 of 41")).toBeVisible();
+  fireEvent.change(filter, {
     target: { value: "none" },
   });
-  expect(screen.getByText("Page 1 of 41")).toBeVisible();
-  fireEvent.change(screen.getByLabelText("Filter by response status"), {
+  expect(responseManager.getByText("Page 1 of 41")).toBeVisible();
+  fireEvent.change(filter, {
     target: { value: "draft" },
   });
-  expect(screen.getByText("No reviews match this response filter.")).toBeVisible();
-  expect(statistic("Total reviews")).toHaveTextContent("1007");
+  expect(responseManager.getByText("No reviews match this response filter.")).toBeVisible();
+  expect(responseManager.queryByRole("list")).not.toBeInTheDocument();
+  expect(count("Total reviews")).toHaveTextContent("1007");
 }, 20_000);
 
 it("opens from both surfaces, shares saved state, and deletes only after confirmation", async () => {

@@ -208,3 +208,29 @@ After testing, create the configured stop file (for example `touch <the-exact-st
 and wait for the launcher to exit. Its trap stops PostgREST and drops only the database it created.
 Both attempted databases from this session were cleaned up. No Docker, shared Supabase migration,
 new npm dependency or production auth change is required.
+
+## CI follow-up: large-dataset regression timeout
+
+The [failed Actions job](https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six/actions/runs/46996786687/job/143878243090)
+on `b8c0ca2` passed formatting, migration versions, lint, typecheck and PostgreSQL tests. Its sole
+failing test was the 1,007-review workspace regression exceeding Jest's original five-second limit.
+Commits `bbb00cb` and `d70cb0e` subsequently raised only that test's timeout to 15 and 20 seconds.
+This local branch fast-forwards to `d70cb0e` and preserves the 20-second test-specific limit.
+
+The additional fix scopes queries to the accessible Response Manager region and caches its filter
+and statistics region. The separate Review Browser still renders the entire 1,007-review fixture,
+but manager interactions no longer repeatedly search its DOM. The original complete-count,
+41-page, filter-reset and empty-match assertions remain, with added checks for 25 visible manager
+rows and no list on an empty filter result. No production component, dataset size, global timeout
+or workflow gate changes.
+
+With coverage and the original five-second test budget, the original local reproduction failed
+(36,917ms recorded duration), while the scoped version passed (2,578ms). These are observed local
+run times, not a performance guarantee. Final verification uses the preserved 20-second budget
+and the same full `test:coverage` command as CI. The PR description includes this fix and its
+validation; a remote Actions success for these additional uncommitted changes is not claimed.
+
+Final local verification after integrating `d70cb0e` and the scoped queries: all 159 suites and
+3,109 tests passed with coverage (97.27% statement/line coverage). Formatting, migration-version
+checks, lint, typecheck and production build passed. This is a test/docs-only follow-up; the
+previously successful database/browser feature behavior is unchanged.
