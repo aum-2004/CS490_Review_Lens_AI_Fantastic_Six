@@ -25,7 +25,7 @@ const props: ResponseManagerProps = {
   onOpen: jest.fn(),
   onRetry: jest.fn(),
 };
-it("paginates beyond 1000 reviews and resets/clamps when the visible dataset changes", () => {
+it("paginates beyond 1000 reviews and clamps when the visible dataset shrinks", () => {
   const view = render(<ResponseManager {...props} />);
   expect(screen.getByRole("button", { name: "Previous responses" })).toBeDisabled();
   expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(25);
@@ -39,6 +39,57 @@ it("paginates beyond 1000 reviews and resets/clamps when the visible dataset cha
   view.rerender(<ResponseManager {...props} reviews={reviews.slice(0, 2)} />);
   expect(screen.getByText("Review text 0")).toBeVisible();
   expect(screen.queryByLabelText("Response Manager pages")).not.toBeInTheDocument();
+});
+
+it("preserves page after data/status updates and resets only for a changed filter", () => {
+  const visible = reviews.slice(0, 80);
+  const view = render(<ResponseManager {...props} matchingReviews={visible} filter="draft" />);
+  fireEvent.click(screen.getByRole("button", { name: "Next responses" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next responses" }));
+  expect(screen.getByText("Page 3 of 4")).toBeVisible();
+  // A confirmed status change rebuilds the filtered array and can remove a matching review.
+  view.rerender(
+    <ResponseManager
+      {...props}
+      matchingReviews={visible.slice(1)}
+      filter="draft"
+      snapshot={{
+        ...props.snapshot,
+        responses: [
+          {
+            id: "response",
+            analysisTargetId: "target",
+            reviewId: visible[0].id,
+            responseText: "Saved response",
+            status: "ready_to_post",
+            createdAt: "2026-12-02T00:00:00Z",
+            updatedAt: "2026-12-02T01:00:00Z",
+          },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByText("Page 3 of 4")).toBeVisible();
+  expect(screen.getByText("Review text 51")).toBeVisible();
+  view.rerender(<ResponseManager {...props} matchingReviews={[...visible]} filter="draft" />);
+  expect(screen.getByText("Page 3 of 4")).toBeVisible();
+  view.rerender(
+    <ResponseManager {...props} matchingReviews={[...visible]} filter="ready_to_post" />,
+  );
+  expect(screen.getByText("Page 1 of 4")).toBeVisible();
+});
+
+it("clamps to the last remaining page and does not resurrect an invalid page when rows return", () => {
+  const visible = reviews.slice(0, 80);
+  const view = render(<ResponseManager {...props} matchingReviews={visible} filter="draft" />);
+  for (let page = 1; page < 4; page++)
+    fireEvent.click(screen.getByRole("button", { name: "Next responses" }));
+  view.rerender(
+    <ResponseManager {...props} matchingReviews={visible.slice(0, 50)} filter="draft" />,
+  );
+  expect(screen.getByText("Page 2 of 2")).toBeVisible();
+  view.rerender(<ResponseManager {...props} matchingReviews={visible} filter="draft" />);
+  expect(screen.getByText("Page 2 of 4")).toBeVisible();
 });
 
 it("accepts G-006's controlled filtered list, toolbar and status control without owning their behavior", () => {

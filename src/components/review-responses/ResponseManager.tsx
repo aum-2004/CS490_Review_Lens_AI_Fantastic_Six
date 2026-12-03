@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatReviewText } from "@/lib/reviews/format-review-text";
 import type { ReviewDisplay } from "@/components/reviews/ReviewList";
-import type { ReviewResponse } from "@/types/review-response";
+import type { ResponseStatusFilter, ReviewResponse } from "@/types/review-response";
 import type { ResponseSnapshot } from "./response-controller";
 
 export type ResponseManagerProps = {
@@ -15,6 +15,7 @@ export type ResponseManagerProps = {
   onRetry(): void;
   /** G-006 integration supplies these controlled views from its complete-dataset helpers. */
   matchingReviews?: ReviewDisplay[];
+  filter?: ResponseStatusFilter;
   toolbar?: ReactNode;
   renderStatusControl?(response: ReviewResponse): ReactNode;
 };
@@ -27,13 +28,16 @@ export function ResponseManager({
   onOpen,
   onRetry,
   matchingReviews = reviews,
+  filter = "all",
   toolbar,
   renderStatusControl,
 }: ResponseManagerProps) {
-  const [paging, setPaging] = useState({ reviews: matchingReviews, page: 1 });
-  if (paging.reviews !== matchingReviews) setPaging({ reviews: matchingReviews, page: 1 });
+  const [paging, setPaging] = useState({ filter, page: 1 });
   const pages = Math.max(1, Math.ceil(matchingReviews.length / PAGE_SIZE));
-  const page = paging.reviews === matchingReviews ? Math.min(paging.page, pages) : 1;
+  const page = paging.filter === filter ? Math.min(paging.page, pages) : 1;
+  // Mutations and refreshes can replace the matching array without changing the chosen filter.
+  // Preserve the current page unless that filter changes, clamping only when rows disappear.
+  if (paging.filter !== filter || paging.page !== page) setPaging({ filter, page });
   const rows = matchingReviews.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const responses = useMemo(
     () => new Map(snapshot.responses.map((response) => [response.reviewId, response])),
@@ -133,7 +137,7 @@ export function ResponseManager({
                 type="button"
                 variant="outline"
                 disabled={page === 1}
-                onClick={() => setPaging({ reviews: matchingReviews, page: page - 1 })}
+                onClick={() => setPaging({ filter, page: page - 1 })}
               >
                 Previous responses
               </Button>
@@ -144,7 +148,7 @@ export function ResponseManager({
                 type="button"
                 variant="outline"
                 disabled={page === pages}
-                onClick={() => setPaging({ reviews: matchingReviews, page: page + 1 })}
+                onClick={() => setPaging({ filter, page: page + 1 })}
               >
                 Next responses
               </Button>

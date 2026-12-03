@@ -110,6 +110,7 @@ function ResponseWorkspaceContent({
         onOpen={open}
         onRetry={() => void controller.retry()}
         matchingReviews={matchingReviews}
+        filter={responseFilter}
         toolbar={
           counts && (
             <div className="space-y-4">

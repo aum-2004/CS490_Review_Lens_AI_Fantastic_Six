@@ -244,6 +244,33 @@ it("uses all 1,007 reviews for statistics while paginating a response filter and
   expect(count("Total reviews")).toHaveTextContent("1007");
 }, 20_000);
 
+it("keeps the current response page after a confirmed status change removes a filtered row", async () => {
+  const pageReviews = Array.from({ length: 60 }, (_, index) => ({
+    ...reviews[0],
+    id: `page-review-${index}`,
+    text: `Page review ${index}`,
+  }));
+  const responses = pageReviews.map((review, index) => ({
+    ...saved,
+    id: `page-response-${index}`,
+    reviewId: review.id,
+  }));
+  load.mockResolvedValueOnce(responses);
+  render(workspace({ reviews: pageReviews }));
+  const responseManager = within(screen.getByRole("region", { name: "Response Manager" }));
+  const filter = await responseManager.findByLabelText("Filter by response status");
+  fireEvent.change(filter, { target: { value: "draft" } });
+  fireEvent.click(responseManager.getByRole("button", { name: "Next responses" }));
+  update.mockResolvedValueOnce({ ...responses[25], status: "ready_to_post" });
+  fireEvent.change(responseManager.getAllByLabelText("Response status")[0], {
+    target: { value: "ready_to_post" },
+  });
+  await waitFor(() => expect(statistic("Draft")).toHaveTextContent("59"));
+  expect(responseManager.getByText("Page 2 of 3")).toBeVisible();
+  expect(responseManager.getByText("Page review 26")).toBeVisible();
+  expect(filter).toHaveValue("draft");
+});
+
 it("opens from both surfaces, shares saved state, and deletes only after confirmation", async () => {
   render(workspace());
   await waitFor(() =>

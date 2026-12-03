@@ -9,7 +9,7 @@ if [[ -e "$RESPONSE_DB_STOP_FILE" ]]; then
   echo "Stop file already exists; remove the previous test's stop file before starting" >&2
   exit 2
 fi
-if [[ -n "${PGHOST:-}" || -n "${PGSERVICE:-}" ]]; then
+if [[ -n "${PGHOST:-}" || -n "${PGHOSTADDR:-}" || -n "${PGSERVICE:-}" ]]; then
   echo "This harness accepts only the default local PostgreSQL Unix socket" >&2
   exit 2
 fi

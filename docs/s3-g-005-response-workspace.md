@@ -54,7 +54,8 @@ HTTP cursor pages and returns the complete response array to this controller.
   missing-resource and other mutation failures retain the draft and reload the authoritative list.
 - Response Manager paginates at 25 reviews, supports datasets beyond 1,000 rows, displays original
   review plus plain user-authored response, and labels posting status as user-reported/unverified.
-  Pagination resets when its supplied matching review collection changes and clamps the page.
+  Pagination resets when the response filter changes. Status/data updates preserve the current
+  page, clamping it only when the remaining results no longer have that page.
 
 No peer filters, statistics helpers, status controls, backend routes, SQL, provider calls or
 posting behavior were reimplemented for this story. Existing peer exports are imported directly.
@@ -70,8 +71,8 @@ is ready. Counts remain complete while either surface is filtered, the manager i
 a status mutation is pending. Loading/error states show no counts or response controls rather
 than representing unknown data as unanswered.
 
-`filterResponseReviews` supplies the memoized manager matching list. Filter/data changes reset or
-clamp pagination through the existing manager behavior. The G-006 statistics/filter leaves occupy
+`filterResponseReviews` supplies the memoized manager matching list. The explicit filter value
+resets pagination; data/status changes preserve the page unless it must be clamped. The G-006 leaves occupy
 the manager toolbar and its status selector renders for saved responses only. Changes call
 `controller.changeStatus(response.reviewId, status)` and use persisted props until confirmation.
 Global pending state disables filters/status controls and prevents duplicate writes; the leaf
@@ -234,3 +235,31 @@ Final local verification after integrating `d70cb0e` and the scoped queries: all
 3,109 tests passed with coverage (97.27% statement/line coverage). Formatting, migration-version
 checks, lint, typecheck and production build passed. This is a test/docs-only follow-up; the
 previously successful database/browser feature behavior is unchanged.
+
+## Review follow-up on 58946dd
+
+- The local test launcher now rejects nonempty `PGHOSTADDR` as well as `PGHOST` and `PGSERVICE`
+  before executing the migration checker, PostgreSQL tools or PostgREST. `bash -n` passed and
+  isolated negative checks for all three variables returned exit 2 with the local-socket refusal.
+- Response Manager now receives the explicit response-filter value from the workspace. It keeps
+  the current page across changed response arrays and dataset refreshes; changing the filter
+  resets to page 1. Shrinking results clamp and persist the last valid page, avoiding resurrection
+  of an invalid page if results grow again. Added component regressions plus an actual controlled
+  status-update scenario: 60 drafts, page 2, mark one ready, stay on page 2 with 59 drafts.
+- Verified via GitHub and fetched main: #163 is closed and merged into
+  `feature/S3-G-001-response-persistence`, not `main`; #166 is open against `main`. No open
+  G-003-to-main API PR was found at this check. The diff against main still includes response API
+  handlers and G-006 leaves. Before approval: land a G-003-only reviewed PR to main, then #166,
+  then normally merge main into this branch and inspect the remaining G-005-only diff.
+
+Copyable coordination message:
+
+> G-005's harness guard and pagination review fixes are ready. Please open the G-003 API PR to
+> main: #163 landed in feature/S3-G-001-response-persistence, so main still lacks the API. Once
+> G-003 lands, merge #166 into main. Then G-005 can merge updated main and present its own diff.
+
+Review-fix validation: all 159 Jest suites / 3,112 tests passed with coverage; the changed-code
+gate passed at 100% (1,723/1,723 lines). The three response browser tests passed. Typecheck, lint,
+formatting and production build passed. The local-socket guards passed all three negative checks
+without executing database commands. A final fetch still showed main at `5c827da`, without G-003
+or G-006, so the dependency merge prerequisite remains unresolved.
