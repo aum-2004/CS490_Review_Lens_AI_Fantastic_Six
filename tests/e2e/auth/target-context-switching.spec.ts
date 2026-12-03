@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 const B = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
@@ -28,7 +29,7 @@ test("real navigation switches the active label, question URL and visible answer
   page,
 }) => {
   const requests: { target: string; body: unknown }[] = [];
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const id = route.request().url().split("/").at(-2)!;
     requests.push({ target: id, body: route.request().postDataJSON() });
     await route.fulfill({
@@ -45,7 +46,11 @@ test("real navigation switches the active label, question URL and visible answer
   });
   await login(page);
   await ask(page);
-  await expect(page.getByText("ALPHA battery life", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Review questions" })
+      .getByText("ALPHA battery life", { exact: true }),
+  ).toBeVisible();
   await switchB(page);
   await expect(
     page.locator('[aria-labelledby="review-summary-title"]').filter({ visible: true }),
@@ -53,11 +58,23 @@ test("real navigation switches the active label, question URL and visible answer
   await expect(
     page.getByRole("region", { name: "Review questions" }).getByText(/Active target:/),
   ).toContainText("A coffee shop");
-  await expect(page.getByText("ALPHA battery life", { exact: true })).not.toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Review questions" })
+      .getByText("ALPHA battery life", { exact: true }),
+  ).not.toBeVisible();
   await expect(page.getByRole("textbox", { name: /Question/ })).toHaveValue("");
-  await expect(page.getByText("Saved review for A coffee shop", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Saved reviews" })
+      .getByText("Saved review for A coffee shop", { exact: true }),
+  ).toBeVisible();
   await ask(page);
-  await expect(page.getByText("BETA customer service", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Review questions" })
+      .getByText("BETA customer service", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("link", { name: "My Targets" })
@@ -65,7 +82,11 @@ test("real navigation switches the active label, question URL and visible answer
   await page.getByRole("link", { name: "Open A bakery" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A bakery");
   await expect(page.getByRole("region", { name: "Review summary" })).toContainText("Ingested");
-  await expect(page.getByText("BETA customer service", { exact: true })).not.toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Review questions" })
+      .getByText("BETA customer service", { exact: true }),
+  ).not.toBeVisible();
   await expect(page.getByRole("textbox", { name: /Question/ })).toHaveValue("");
   await page.reload();
   await expect(page.getByRole("region", { name: "Review summary" })).toContainText("4.0 / 5");
@@ -76,7 +97,11 @@ test("real navigation switches the active label, question URL and visible answer
     { target: A, body: { question: "What do reviewers say?" } },
   ]);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A bakery");
-  await expect(page.getByText("BETA customer service", { exact: true })).not.toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Review questions" })
+      .getByText("BETA customer service", { exact: true }),
+  ).not.toBeVisible();
 });
 test("pending A response cannot populate B after client navigation", async ({ page }) => {
   let release!: () => void;
@@ -84,7 +109,7 @@ test("pending A response cannot populate B after client navigation", async ({ pa
     release = yes;
   });
   let started = false;
-  await page.route("**/api/analysis-targets/*/questions", async (route) => {
+  await interceptQuestionPosts(page, async (route) => {
     const id = route.request().url().split("/").at(-2)!;
     if (id === A) {
       started = true;

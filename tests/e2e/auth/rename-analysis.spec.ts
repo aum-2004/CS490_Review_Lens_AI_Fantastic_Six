@@ -1,3 +1,4 @@
+import { interceptQuestionPosts } from "../../helpers/intercept-question-posts";
 import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, email: string) {
@@ -15,7 +16,7 @@ test("renames on mobile and desktop, persists after reload, and preserves source
   page,
   context,
 }) => {
-  await page.route("**/api/analysis-targets/*/questions", (route) =>
+  await interceptQuestionPosts(page, (route) =>
     route.fulfill({
       json: {
         success: true,
@@ -72,48 +73,72 @@ test("renames on mobile and desktop, persists after reload, and preserves source
   await expect(page.getByRole("form", { name: "Rename analysis" }).getByRole("alert")).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("form", { name: "Rename analysis" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A coffee shop");
-  await page.getByRole("button", { name: "Rename analysis" }).click();
-  const newName = "Melissa's café \u2764\ufe0f'); DROP TABLE reviews;--";
-  await page.getByLabel("Analysis name *").fill(`  ${newName}  `);
-  await page.getByRole("button", { name: "Save name" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(newName);
-  await expect(page.getByRole("button", { name: "Rename analysis" })).toBeFocused();
-  await expect(saved.getByRole("link", { name: newName, exact: true })).toHaveAttribute(
-    "href",
-    path,
-  );
-  await expect(question).toHaveValue("What do reviews say about service?");
-  await expect(page.getByText("Saved coffee answer.", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Reviews", exact: true }).locator(".."),
-  ).toHaveText(reviewText!);
-  expect(
-    await page
-      .getByRole("link", { name: /https:\/\// })
-      .last()
-      .getAttribute("href"),
-  ).toBe(source);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-  await page.screenshot({ path: "test-results/s3-002-mobile.png", fullPage: true });
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.reload();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(newName);
-  await page.screenshot({ path: "test-results/s3-002-desktop.png", fullPage: true });
-  await context.clearCookies();
-  await login(page, "fixture-b@example.com");
-  const denied = await page.request.patch(`/api${path}`, { data: { name: "Stolen" } });
-  expect(denied.status()).toBe(404);
-  await expect(saved).not.toContainText(newName);
-  await context.clearCookies();
-  await login(page, "fixture@example.com");
-  await saved.getByRole("link", { name: newName, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(newName);
-  const restored = await page.request.patch(`/api${path}`, { data: { name: "A coffee shop" } });
-  expect(restored.ok()).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Rename analysis" }).click();
+    const newName = "Melissa's café \u2764\ufe0f'); DROP TABLE reviews;--";
+    await page.getByLabel("Analysis name *").fill(`  ${newName}  `);
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(newName);
+    await expect(page.getByRole("button", { name: "Rename analysis" })).toBeFocused();
+    const [csvDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Export reviews as CSV" }).click(),
+    ]);
+    expect(csvDownload.suggestedFilename()).toBe("melissa-s-cafe-drop-table-reviews-reviews.csv");
+    const [markdownDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Export analysis as Markdown" }).click(),
+    ]);
+    expect(markdownDownload.suggestedFilename()).toBe(
+      "melissa-s-cafe-drop-table-reviews-analysis.md",
+    );
+    await expect(saved.getByRole("link", { name: newName, exact: true })).toHaveAttribute(
+      "href",
+      path,
+    );
+    await expect(question).toHaveValue("What do reviews say about service?");
+    await expect(page.getByText("Saved coffee answer.", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Reviews", exact: true }).locator(".."),
+    ).toHaveText(reviewText!);
+    expect(
+      await page
+        .getByRole("link", { name: /https:\/\// })
+        .last()
+        .getAttribute("href"),
+    ).toBe(source);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await page.screenshot({ path: "test-results/s3-002-mobile.png", fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(newName);
+    await page.screenshot({ path: "test-results/s3-002-desktop.png", fullPage: true });
+    await context.clearCookies();
+    await login(page, "fixture-b@example.com");
+    const denied = await page.request.patch(`/api${path}`, { data: { name: "Stolen" } });
+    expect(denied.status()).toBe(404);
+    await expect(saved).not.toContainText(newName);
+    await context.clearCookies();
+    await login(page, "fixture@example.com");
+    await saved.getByRole("link", { name: newName, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(newName);
+    const restored = await page.request.patch(`/api${path}`, { data: { name: "A coffee shop" } });
+    expect(restored.ok()).toBe(true);
+  } finally {
+    await context.clearCookies();
+    await login(page, "fixture@example.com");
+    const cleanup = await page.request.patch(`/api${path}`, {
+      data: { name: "A coffee shop" },
+    });
+    expect(cleanup.ok()).toBe(true);
+  }
 });
 
 test("retains failed edits for retry and renders HTML-looking names as text", async ({ page }) => {

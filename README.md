@@ -346,9 +346,11 @@ identity rule. CI runs this check in both application and database jobs. Run it 
 `npm run check:migrations` before deploying or combining branches; raw SQL execution alone cannot
 detect a Supabase history-version collision.
 
-It needs Node 24+ and PostgreSQL 15 or newer running locally (macOS: `brew install postgresql@16` and
-`brew services start postgresql@16`). Connection settings come from the standard `PG*` variables.
-CI runs them in the "Database tests" job against a PostgreSQL 16 container.
+It needs Node 24+ and PostgreSQL 15 or newer running locally (macOS: `brew install postgresql@17` and
+`brew services start postgresql@17`). Connection settings come from the standard `PG*` variables.
+CI runs them in the "Database tests" job against a PostgreSQL 17 container, matching the shared
+Supabase project. Test migrations on 17 before merging: PostgreSQL 17 reserves words that 16 accepts
+(for example `merge_action` as a function column name).
 
 For WSL without a Linux Node installation, set `MIGRATION_CHECK_NODE` to the mounted
 Windows `node.exe` executable when invoking the database runner. This changes only the

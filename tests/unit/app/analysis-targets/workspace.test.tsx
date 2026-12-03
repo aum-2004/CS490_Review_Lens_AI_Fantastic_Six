@@ -2,6 +2,13 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { listAnalysisTargets } from "@/services/analysis-targets/list-analysis-targets";
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+
+// Response HTTP behavior has its own integration suite; keep this suite's fetch fixtures scoped
+// to Q&A and ingestion rather than consuming them for the independent response list.
+jest.mock("@/lib/api/review-responses", () => ({ loadReviewResponses: async () => [] }));
+
+// Workspace assertions exercise its props/collection state; history has dedicated integration tests.
+jest.mock("@/components/reviews/QaHistory", () => ({ QaHistory: () => null }));
 import { requirePageUser } from "@/services/auth/access-control";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -258,7 +265,7 @@ it.each(["failed", null] as const)(
       },
     ]);
     render(await ProtectedTargetWorkspace({ params }));
-    expect(screen.getByText("Previously saved bakery review")).toBeInTheDocument();
+    expect(screen.getAllByText("Previously saved bakery review")).toHaveLength(2);
     expect(screen.getAllByText(status ? "Failed" : "Not ingested")).toHaveLength(2);
     expect(screen.queryByText("Ingested", { exact: true })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask question" })).toBeEnabled();
@@ -506,7 +513,7 @@ it("offers owned targets after verification and keeps context if the switch list
     "aria-current",
     "page",
   );
-  expect(nav.getByRole("link", { name: /^Cafe / })).toHaveAttribute(
+  expect(nav.getByRole("link", { name: "Cafe" })).toHaveAttribute(
     "href",
     "/analysis-targets/other-owned-target",
   );
@@ -534,6 +541,8 @@ it("denies unavailable targets before accessing reviews or rendering ingestion",
   );
   expect(listReviews).not.toHaveBeenCalled();
   expect(listAnalysisTargets).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "Review browser" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Review filters")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Start ingestion" })).not.toBeInTheDocument();
   expect(document.body.textContent).not.toContain("Bakery");
 });
@@ -547,6 +556,10 @@ it("keeps target context when reviews fail and does not misrepresent failure as 
   expect(screen.getByRole("button", { name: "Ask question" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Ask question" })).toHaveAccessibleDescription(
     /couldn't load the saved reviews.*Retry loading/,
+  );
+  expect(screen.getByRole("link", { name: "Export reviews as CSV" })).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/owned-target/reviews/export",
   );
   expect(document.body.textContent).not.toContain("private SQL");
 });

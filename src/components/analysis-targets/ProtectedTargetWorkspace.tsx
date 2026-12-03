@@ -9,13 +9,16 @@ import {
   WorkspaceIngestionStatus,
 } from "@/components/ingestion/WorkspaceIngestionState";
 import { WorkspaceIngestion } from "@/components/ingestion/WorkspaceIngestion";
-import { ReviewList } from "@/components/reviews/ReviewList";
+import { ResponseWorkspace } from "@/components/review-responses/ResponseWorkspace";
+import { ReviewExportButton } from "@/components/reviews/ReviewExportButton";
 import { ReviewSummaryCard } from "@/components/reviews/ReviewSummaryCard";
-import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
+import { WorkspaceReviewQuestions } from "@/components/reviews/WorkspaceReviewQuestions";
+import { AnalysisExportButton } from "./AnalysisExportButton";
 import { RetryTargetsButton } from "./RetryTargetsButton";
 import { TargetSwitcher } from "./TargetSwitcher";
 import { DeleteAnalysis } from "./DeleteAnalysis";
 import { RenameAnalysis } from "./RenameAnalysis";
+import { SaveAnalysisAs } from "./SaveAnalysisAs";
 import {
   listAnalysisTargets,
   type AnalysisTargetListItem,
@@ -37,6 +40,13 @@ import {
 import { ingestionEnabled, ingestionStorageApproved } from "@/services/ingestion/ingestion-runtime";
 import { ingestionRecoveryConfigured } from "@/services/ingestion/ingestion-recovery";
 import { ingestionErrorMessage, type IngestionSummary } from "@/services/ingestion/ingestion-state";
+import { ReingestReviews } from "@/components/ingestion/ReingestReviews";
+import { CurrentDatasetNote } from "@/components/reviews/CurrentDatasetNote";
+import { classifyRetry } from "@/services/ingestion/ingestion-reingest-state";
+import {
+  loadLatestAttemptKind,
+  loadReingestBaseline,
+} from "@/services/ingestion/ingestion-reingest";
 
 export async function ProtectedTargetWorkspace({
   params,
@@ -55,6 +65,8 @@ export async function ProtectedTargetWorkspace({
   let targets: AnalysisTargetListItem[] | null = null;
   let reviewSummary: ReviewSummary | null = null;
   let reviewSummaryUnavailable = false;
+  let reingestBaseline: Awaited<ReturnType<typeof loadReingestBaseline>>;
+  let latestAttemptKind: Awaited<ReturnType<typeof loadLatestAttemptKind>> = null;
   try {
     const client = await createSupabaseServerClient();
     target = await getOwnedTargetOrThrow(client, targetId, user.id);
@@ -74,6 +86,9 @@ export async function ProtectedTargetWorkspace({
         category: "LOAD_FAILED",
       });
     }
+    // S3-009: the last successful dataset, which a running or failed refresh never replaces.
+    reingestBaseline = await loadReingestBaseline(client, user.id, target.id, ingestion);
+    latestAttemptKind = await loadLatestAttemptKind(client, user.id, target.id, ingestion);
     // Child data is never requested before the parent ownership check succeeds.
     const reviewStore = createSupabaseReviewStore(client);
     try {
@@ -108,10 +123,16 @@ export async function ProtectedTargetWorkspace({
       : !ingestionRecoveryConfigured()
         ? ingestionErrorMessage("RECOVERY_NOT_CONFIGURED")
         : null;
+  // Persisted attempt_kind first, else the baseline lookup; both unreadable → "unknown", which keeps
+  // "Try again" disabled instead of falling back to the create path. "refresh" also means a
+  // previous collection's dataset exists, which a failed refresh keeps current (S3-012).
+  const retryClassification = classifyRetry(latestAttemptKind, reingestBaseline);
 
   return (
     <WorkspaceIngestionProvider
-      key={`${user.id}:${targetId}:${ingestion?.state}:${ingestion?.finishedAt}`}
+      // S3-010: account and target only. The provider adopts a new persisted run itself, so a
+      // finished refresh updates the data without remounting the review filters or Q&A.
+      key={`${user.id}:${targetId}`}
       initialSummary={ingestion}
     >
       {target && (
@@ -126,7 +147,7 @@ export async function ProtectedTargetWorkspace({
           </div>
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">Google Maps</p>
-            <WorkspaceIngestionStatus />
+            <WorkspaceIngestionStatus datasetRetained={retryClassification === "refresh"} />
           </div>
         </div>
       )}
@@ -146,7 +167,14 @@ export async function ProtectedTargetWorkspace({
         ]}
       />
       {target && (
-        <RenameAnalysis key={`${user.id}:${target.id}`} targetId={target.id} name={target.name} />
+        <div className="flex flex-wrap items-start gap-x-3">
+          <RenameAnalysis key={`${user.id}:${target.id}`} targetId={target.id} name={target.name} />
+          <SaveAnalysisAs
+            key={`${user.id}:${target.id}:save-as`}
+            targetId={target.id}
+            name={target.name}
+          />
+        </div>
       )}
       {!target ? (
         <ErrorState
@@ -170,7 +198,12 @@ export async function ProtectedTargetWorkspace({
         <div className="workspace-grid">
           <div className="workspace-summary">
             {reviewSummary ? (
-              <ReviewSummaryCard summary={reviewSummary} targetName={target.name} />
+              <ReviewSummaryCard
+                summary={reviewSummary}
+                targetName={target.name}
+                lastSuccessfulCollection={reingestBaseline}
+                datasetRetained={retryClassification === "refresh"}
+              />
             ) : reviewSummaryUnavailable ? (
               <Card className="space-y-4">
                 <h2 className="text-xl font-semibold">Review summary</h2>
@@ -180,7 +213,7 @@ export async function ProtectedTargetWorkspace({
             ) : null}
           </div>
           <div className="workspace-questions">
-            <ReviewQuestions
+            <WorkspaceReviewQuestions
               userId={user.id}
               targetId={target.id}
               targetName={target.name}
@@ -210,22 +243,56 @@ export async function ProtectedTargetWorkspace({
           <div className="workspace-source space-y-4">
             <WorkspaceIngestion
               key={`${target.id}:${ingestion?.state}:${ingestion?.finishedAt}`}
+              userId={user.id}
               targetId={target.id}
               created={!!created}
               targetName={target.name}
               sourceUrl={target.sourceUrl}
               unavailableReason={unavailableReason}
+              retryClassification={retryClassification}
+            />
+            <ReingestReviews
+              key={`reingest:${target.id}:${ingestion?.state}:${ingestion?.finishedAt}`}
+              userId={user.id}
+              targetId={target.id}
+              targetName={target.name}
+              reviewCount={reviews?.length ?? null}
+              baseline={reingestBaseline}
+              unavailableReason={unavailableReason}
             />
           </div>
           <div className="workspace-reviews">
+            <div className="mb-4 flex flex-wrap justify-end gap-2">
+              <AnalysisExportButton targetId={target.id} />
+              <ReviewExportButton targetId={target.id} />
+            </div>
             {reviews === null ? (
               <Card className="space-y-4">
                 <h2 className="text-xl font-semibold">Reviews</h2>
                 <ErrorAlert message="We couldn't load the saved reviews. Please try again." />
+                <p className="text-sm text-muted-foreground">
+                  The CSV export reads the saved dataset separately and remains available.
+                </p>
                 <RetryTargetsButton />
               </Card>
             ) : (
-              <ReviewList reviews={reviews} />
+              <>
+                {reviews.length > 0 && (
+                  <CurrentDatasetNote reviewCount={reviews.length} targetName={target.name} />
+                )}
+                <ResponseWorkspace
+                  key={`${user.id}:${target.id}`}
+                  userId={user.id}
+                  targetId={target.id}
+                  reviews={reviews.map(({ id, text, rating, reviewerName, reviewDate }) => ({
+                    id,
+                    text,
+                    rating,
+                    reviewerName,
+                    reviewDate,
+                  }))}
+                />
+              </>
             )}
           </div>
         </div>

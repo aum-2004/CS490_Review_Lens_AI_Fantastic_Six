@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const targetPath = "/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 
@@ -12,6 +13,29 @@ async function login(page: Page, email = "fixture@example.com") {
     .click();
   await expect(page).toHaveURL(targetPath);
 }
+
+test("downloads the active target's persisted reviews as a CSV attachment", async ({ page }) => {
+  await login(page);
+  const exportLink = page.getByRole("link", { name: "Export reviews as CSV" });
+  await expect(exportLink).toHaveAttribute(
+    "href",
+    "/api/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3/reviews/export",
+  );
+
+  const [download] = await Promise.all([page.waitForEvent("download"), exportLink.click()]);
+
+  expect(download.suggestedFilename()).toBe("a-bakery-reviews.csv");
+  const path = await download.path();
+  if (!path) throw new Error("The browser did not save the CSV download.");
+  const csv = await readFile(path, "utf8");
+  expect(
+    csv.startsWith(
+      '\uFEFF"Rating","Review Text","Review Date","Reviewer Name","Source Review ID","Review URL"\r\n',
+    ),
+  ).toBe(true);
+  expect(csv).toContain('"4","Saved review for A bakery"');
+  expect(csv).not.toContain("Saved review for A coffee shop");
+});
 
 test("opens from My Targets, survives refresh, switches context and explains disabled ingestion safely", async ({
   page,
@@ -100,7 +124,14 @@ test("shows provider-resolved URL identity without claiming an independent match
         .and(page.locator(':not([aria-labelledby="review-summary-title"] *)')),
     ).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Ingestion complete" })).toBeDisabled();
-    await expect(page.getByText(/Further collection is unavailable/)).toBeVisible();
+    // S3-009: a collected target can be refreshed; with collection disabled the panel says why not.
+    await expect(
+      page.getByText(
+        "Reviews have been collected for this target. Fetching another batch of reviews is unavailable right now; the reason is shown below.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(/Further collection is unavailable/)).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Saved reviews" })).toContainText(
       "Saved review for A coffee shop",
     );
@@ -159,7 +190,10 @@ test("restores partial results after reload and distinguishes failed ingestion w
         .getByText("Failed", { exact: true })
         .and(page.locator(':not([aria-labelledby="review-summary-title"] *)')),
     ).toHaveCount(2);
-    await expect(page.getByRole("main").getByRole("alert")).toContainText("usage limit");
+    // Response Manager can independently report an API outage; assert this panel's error.
+    await expect(
+      page.getByRole("region", { name: "Target ingestion" }).getByRole("alert"),
+    ).toContainText("usage limit");
     await expect(page.getByRole("list", { name: "Saved reviews" })).toContainText(
       "Saved review for A bookstore",
     );

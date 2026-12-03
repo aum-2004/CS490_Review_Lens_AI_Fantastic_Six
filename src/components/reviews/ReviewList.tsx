@@ -2,9 +2,16 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { formatReviewText } from "@/lib/reviews/format-review-text";
+import type { ReactNode } from "react";
 import type { Review } from "@/services/reviews/review-service";
+export type ReviewDisplay = Pick<Review, "id" | "text" | "rating" | "reviewerName" | "reviewDate">;
 
-export function ReviewList({ reviews }: { reviews: Review[] }) {
+type ReviewListProps = {
+  reviews: ReviewDisplay[];
+  renderResponseAction?: (review: ReviewDisplay) => ReactNode;
+};
+
+export function ReviewList({ reviews, renderResponseAction }: ReviewListProps) {
   if (reviews.length === 0) {
     return (
       <EmptyState
@@ -41,6 +48,7 @@ export function ReviewList({ reviews }: { reviews: Review[] }) {
                 <time dateTime={review.reviewDate}>{review.reviewDate.slice(0, 10)}</time>
               </p>
             )}
+            {renderResponseAction && <div>{renderResponseAction(review)}</div>}
           </li>
         ))}
       </ul>

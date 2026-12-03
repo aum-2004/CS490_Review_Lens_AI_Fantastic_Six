@@ -11,9 +11,16 @@ const STATES: Record<IngestionState, { label: string; className: string }> = {
 export function IngestionStatus({
   state,
   skippedCount,
+  datasetRetained = false,
 }: {
   state: IngestionState | null;
   skippedCount: number | undefined;
+  /**
+   * S3-012: the latest attempt is a refresh of a dataset that a previous collection produced. A
+   * failed refresh keeps that dataset current, so the target is labelled "Refresh failed" rather
+   * than "Failed" (which means nothing was ever collected). Attempt-level views omit this.
+   */
+  datasetRetained?: boolean;
 }) {
   if (
     !state ||
@@ -26,7 +33,9 @@ export function IngestionStatus({
   const status =
     state === "succeeded" && skippedCount > 0
       ? { label: "Partially ingested", className: "bg-warning/10 text-warning" }
-      : STATES[state];
+      : state === "failed" && datasetRetained
+        ? { label: "Refresh failed", className: "bg-warning/10 text-warning" }
+        : STATES[state];
   return (
     <span className={cn("inline-flex rounded-md px-2 py-1 text-xs font-medium", status.className)}>
       {status.label}

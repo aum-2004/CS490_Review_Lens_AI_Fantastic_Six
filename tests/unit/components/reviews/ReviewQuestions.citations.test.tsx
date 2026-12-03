@@ -1,11 +1,13 @@
+jest.mock("@/lib/api/qa-history", () => ({ loadQaHistory: jest.fn(async () => []) }));
 import { Activity } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ReviewQuestions } from "@/components/reviews/ReviewQuestions";
 import { askReviewQuestion, type ReviewAnswer } from "@/lib/api/review-questions";
 import type { CitableReview } from "@/lib/qa/citations";
 
+const mockReplace = jest.fn();
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: jest.fn(), bfcacheId: "page" }),
+  useRouter: () => ({ replace: mockReplace, bfcacheId: "page" }),
 }));
 jest.mock("@/lib/api/review-questions", () => ({
   ...jest.requireActual("@/lib/api/review-questions"),
@@ -68,9 +70,8 @@ beforeEach(() => {
 it("shows numbered citations and supporting reviews instead of raw UUIDs", async () => {
   render(<ReviewQuestions {...props} />);
   submit();
-  expect(
-    await screen.findByText("Reviewers love the bread [1] but mention waits [2]."),
-  ).toBeInTheDocument();
+  const link = await screen.findByRole("link", { name: "Go to supporting review 2" });
+  expect(status()).toHaveTextContent("Reviewers love the bread [1] but mention waits [2].");
   const list = screen.getByRole("list", { name: "Supporting Reviews" });
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(2);
@@ -79,6 +80,9 @@ it("shows numbered citations and supporting reviews instead of raw UUIDs", async
   expect(items[0]).toHaveTextContent("2026-10-01");
   expect(items[1]).toHaveTextContent("[2] 3 out of 5");
   expect(items[1]).toHaveTextContent("Slow line.");
+  expect(link).toHaveAttribute("href", `#${items[1].id}`);
+  expect(items[1].id).not.toBe("");
+  expect(status()).toHaveTextContent(/identify individual reviews, not how often/);
   expect(screen.getByRole("heading", { name: "Supporting Reviews" })).toBeInTheDocument();
   expect(status().textContent).not.toMatch(UUID);
   expect(document.body.innerHTML).not.toMatch(UUID);
@@ -97,18 +101,20 @@ it("shows 'Review not available' for a validated ID that is not loaded, never th
     "listitem",
   );
   expect(items[1]).toHaveTextContent("[2] Review not available");
+  expect(screen.queryByRole("link", { name: "Go to supporting review 2" })).not.toBeInTheDocument();
   expect(status().textContent).not.toMatch(UUID);
 });
 
 it("leaves an uncited UUID in the answer text untouched", async () => {
   ask.mockResolvedValueOnce({
     ...answered,
-    answer: `Cited [${A1}]; order number ${UNCITED}.`,
+    answer: `Example [1]. Cited [${A1}]; order number ${UNCITED}.`,
     citedReviewIds: [A1],
   });
   render(<ReviewQuestions {...props} />);
   submit();
-  expect(await screen.findByText(`Cited [1]; order number ${UNCITED}.`)).toBeInTheDocument();
+  expect(await screen.findAllByRole("link", { name: "Go to supporting review 1" })).toHaveLength(1);
+  expect(status()).toHaveTextContent(`Example [1]. Cited [1]; order number ${UNCITED}.`);
 });
 
 it("does not show another target's review as evidence even if it was passed in", async () => {
@@ -127,8 +133,11 @@ it("renders review and answer text as plain text", async () => {
   ask.mockResolvedValueOnce({ ...answered, answer: `${script} [${A1}]`, citedReviewIds: [A1] });
   render(<ReviewQuestions {...props} reviews={[{ ...reviewsA[0], text: script }]} />);
   submit();
-  expect(await screen.findByText(`${script} [1]`)).toBeInTheDocument();
-  expect(screen.getByText(script)).toBeInTheDocument();
+  await screen.findByRole("link", { name: "Go to supporting review 1" });
+  expect(status()).toHaveTextContent(`${script} [1]`);
+  expect(
+    within(screen.getByRole("list", { name: "Supporting Reviews" })).getByText(script),
+  ).toBeInTheDocument();
   expect(document.querySelector("script, img")).toBeNull();
   expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
 });
