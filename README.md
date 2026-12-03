@@ -10,8 +10,10 @@ NJIT CS490 — Fall 2026 — Group B (Fantastic Six).
 > **Status:** Sprint 1 implementation is merged: authentication and authorization, analysis target
 > creation and listing, the target workspace, and guarded review ingestion, persistence, status,
 > and recovery. Hosted acceptance and readiness for paid ingestion are separate and remain pending.
-> Sprint 2 AI features and Sprint 3 production deployment are not implemented. See
-> [Implemented vs. planned](#implemented-vs-planned).
+> Sprint 2 Q&A and context-isolation code is also merged; Sprint 3 features are being integrated.
+> Public deployment preparation is documented in the
+> [S3-020 runbook](docs/s3-020-public-deployment.md). A completed public deployment and hosted
+> acceptance are not yet claimed. See [Implemented vs. planned](#implemented-vs-planned).
 
 ---
 
@@ -508,6 +510,11 @@ For deployment on Vercel, required environment variables must be configured thro
 
 Public variables must be available during the appropriate build process. Private credentials must remain server-side and must never be committed to GitHub.
 
+The [S3-020 public-deployment runbook](docs/s3-020-public-deployment.md) covers the Node 24
+runtime, Vercel configuration, Supabase URLs and migrations, signed ingestion callbacks,
+paid-feature enablement, and the final hosted acceptance record. Deployment preparation is
+separate from deploying or enabling paid services.
+
 ### Testing
 
 Supabase environment configuration is tested in
@@ -590,10 +597,10 @@ spend cap.
 
 ### Pending
 
-| Capability                                    | Planned sprint |
-| --------------------------------------------- | -------------- |
-| AI question answering and ingestion summaries | Sprint 2       |
-| Production deployment                         | Sprint 3       |
+| Capability                                                | Planned sprint |
+| --------------------------------------------------------- | -------------- |
+| Hosted acceptance of integrated AI and ingestion features | Sprint 2 / 3   |
+| Complete public deployment                                | Sprint 3       |
 
 ---
 
