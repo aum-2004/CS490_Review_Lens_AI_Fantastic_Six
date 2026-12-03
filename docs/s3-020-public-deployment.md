@@ -2,11 +2,10 @@
 
 Issue: [#126](https://github.com/aum-2004/CS490_Review_Lens_AI_Fantastic_Six/issues/126).
 
-Status: local deployment preparation, initially validated on main `89b7350a`, then reconciled
-with main `955a0717` after S3-006 #138 merged (2026-11-28).
-No Vercel project, public URL, hosted migration execution, or paid acceptance run has been verified
-by this task. The author is unsure whether a hosting project exists. Keep #126 open until the hosted
-acceptance record below is complete. An interim deployment is not the completed Sprint 3 product.
+Status: deployment preparation reconciled with main `2d8d5e94` on 2026-12-03. The release
+includes the integrated Feature G workspace. No Vercel project, public URL, hosted migration
+ledger, or paid acceptance run has been verified by this task. Keep #126 open until the hosted
+acceptance record below is complete.
 
 ## Requirements and scope
 
@@ -138,7 +137,7 @@ silently mutate shared data. The application deployment and migration execution 
    Verify the compatible application runs with paid features off before applying approved SQL.
    Apply the reviewed migrations only after explicit deployment approval, then verify remote
    history and the owning features' hosted privilege/RLS checks before exposing those features.
-6. Do not expose Delete, Save As, refresh or history controls against missing migrations. Where a
+6. Do not expose Delete, Save As, refresh, history or Feature G controls against missing migrations. Where a
    merged UI has no feature flag, delay that application's public release until its SQL is ready
    or keep the candidate access-restricted during the coordinated rollout.
 
@@ -154,8 +153,12 @@ that pasted history:
 20261128060000 restrict_detached_audit_ticket_references
 ```
 
-This is **not a current reviewed dry run or an instruction to push five files**. Open feature PRs
-add more migrations. Refresh history and regenerate the full list from the release candidate.
+This is **not a current reviewed dry run or an instruction to push five files**. Refresh history
+and regenerate the full list from the release candidate. Current main includes the history
+generation migration `20261201120000` (reported live by the PM; recheck the ledger) and Feature G
+migration `20261202000000`. If #158 ships, verify `20261201130000` before enabling the
+application that requests 50 reviews. That version is older than the Feature G migration, so
+check the reviewed `--include-all` dry run if Feature G was already applied.
 For Delete, retain the [S3-BR-008 retention sign-off and audit handling](s3-005-delete-owned-analysis.md).
 
 ## Enable external services deliberately
@@ -176,18 +179,17 @@ For Delete, retain the [S3-BR-008 retention sign-off and audit handling](s3-005-
   keys in shared deployment logs/evidence. Check hosting access-log behavior: Next's logging
   exclusions do not prove that the platform redacts callback query parameters.
 
-## Integration dependencies (checkpoint: 2026-11-28)
+## Release scope (checkpoint: 2026-12-03)
 
-Preparation can proceed before these merge. Final acceptance must use their integrated code, not
-an unreviewed combination of branches. Recheck GitHub before treating this table as current.
+Main `2d8d5e94` contains Save As (#140), re-ingestion and dataset refresh (#137, #146,
+#147), Q&A history and clear (#138, #144, #145, #149), filters and exports (#136, #143, #148,
+#150), and clickable citations (#164). Feature G includes the persistence/security work
+(#159, #161), API (#167), editor (#160), and integrated workspace (#162).
 
-| Capability                  | Remaining integration at this checkpoint                                                                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Save As                     | S3-003 #140 is open.                                                                                                                                                                                                     |
-| Refresh and current dataset | S3-009 #137 is open; S3-010/#116 and S3-012/#118 acceptance remain open. #140's author documents a #140-first order followed by #137's copy-row quota exclusion; confirm and implement that coordination before release. |
-| History                     | S3-006 #138 is now merged at `955a0717`; its hosted migration/acceptance is not established here. S3-007/#113 restore and S3-008/#114 clear remain open.                                                                 |
-| Filtering                   | S3-016 #136 is open; check preview/browser consistency after integration.                                                                                                                                                |
-| Exports                     | S3-017/#123 CSV, S3-018/#124 Markdown and S3-019/#125 metadata remain open.                                                                                                                                              |
+Before choosing the release commit, reconcile #166 with the Feature G status/filter/count code
+already on main. If #158 also ships, include its migration and verify the oversized Q&A outcome
+leaves all reviews available. Use the exact reviewed release commit for the matrix below, and
+record which changes shipped.
 
 ## Hosted acceptance record
 
@@ -196,20 +198,21 @@ Record date, operator, public origin, deployed commit/deployment ID, reviewed mi
 safe results, and a non-secret evidence reference. No row below is marked passed by this local task.
 Local fixtures and green CI do not certify hosted credentials, RLS, real provider behavior or exports.
 
-| Check                      | Required hosted evidence                                                                                                                                                      | Result                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Public delivery            | Stable HTTPS origin loads from a fresh browser without hosting-account access. `/api/health` responds, then exercise protected features.                                      | Pending                         |
-| Authentication             | Register/confirm, sign in, refresh/navigate, sign out and confirmation failure; safe local redirects on the production host.                                                  | Pending                         |
-| Ownership/isolation        | User B cannot read/change/delete A's analysis, reviews, history or exports; no private data appears in denied responses.                                                      | Pending                         |
-| Saved lifecycle            | Create/name, reopen, rename, Save As, delete; copy and original remain independent; deleted content stays unavailable.                                                        | Pending                         |
-| Ingestion/refresh          | Authorized real collection and refresh on the same analysis, visible distinct attempt state, safe quota/error handling.                                                       | Pending, paid approval required |
-| Current dataset            | Partial refresh preserves absent reviews, stable-ID updates do not duplicate, failed refresh preserves last good data; summary/browser/Q&A/export use current persisted data. | Pending                         |
-| Summary/browsing/filtering | Accumulated counts/ratings, complete browser, rating/date filters, clear and no-match states.                                                                                 | Pending                         |
-| Q&A/grounding              | Authorized question uses current target evidence and citations; insufficient-evidence and other-entity/platform/general-knowledge cases behave as designed.                   | Pending, paid approval required |
-| AI isolation               | Existing controlled two-user model-request capture passes on release code; hosted ordinary authorization is checked separately.                                               | Pending                         |
-| Q&A history                | Shown answers persist, reopen restores order, target/account switches replace history, clear removes only that analysis's history.                                            | Pending                         |
-| Export                     | CSV and Markdown download with meaningful names/metadata and only current owned data/history/evidence; no fabricated fields.                                                  | Pending                         |
-| Secrets/cache/errors       | No privileged key in browser payloads; private/no-store protected responses; no raw provider/internal errors or token URLs in shared logs.                                    | Pending                         |
+| Check                      | Required hosted evidence                                                                                                                                                                                                                               | Result                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| Public delivery            | Stable HTTPS origin loads from a fresh browser without hosting-account access. `/api/health` responds, then exercise protected features.                                                                                                               | Pending                         |
+| Authentication             | Register/confirm, sign in, refresh/navigate, sign out and confirmation failure; safe local redirects on the production host.                                                                                                                           | Pending                         |
+| Ownership/isolation        | User B cannot read/change/delete A's analysis, reviews, history or exports; no private data appears in denied responses.                                                                                                                               | Pending                         |
+| Saved lifecycle            | Create/name, reopen, rename, Save As, delete; copy and original remain independent; deleted content stays unavailable.                                                                                                                                 | Pending                         |
+| Ingestion/refresh          | Authorized real collection and refresh on the same analysis, visible distinct attempt state, safe quota/error handling.                                                                                                                                | Pending, paid approval required |
+| Current dataset            | Partial refresh preserves absent reviews, stable-ID updates do not duplicate, failed refresh preserves last good data; summary/browser/Q&A/export use current persisted data.                                                                          | Pending                         |
+| Summary/browsing/filtering | Accumulated counts/ratings, complete browser, rating/date filters, clear and no-match states.                                                                                                                                                          | Pending                         |
+| Q&A/grounding              | Authorized question uses current target evidence and citations; insufficient-evidence and other-entity/platform/general-knowledge cases behave as designed.                                                                                            | Pending, paid approval required |
+| AI isolation               | Existing controlled two-user model-request capture passes on release code; hosted ordinary authorization is checked separately.                                                                                                                        | Pending                         |
+| Q&A history                | Shown answers persist, reopen restores order, target/account switches replace history, clear removes only that analysis's history.                                                                                                                     | Pending                         |
+| Export                     | CSV and Markdown download with meaningful names/metadata and only current owned data/history/evidence; no fabricated fields.                                                                                                                           | Pending                         |
+| Feature G                  | Create and reload a draft; edit, change status, copy, filter, verify counts, and delete the response without deleting its review. User B cannot read or change User A's responses. Verify retained responses survive refresh, and Save As copies none. | Pending                         |
+| Secrets/cache/errors       | No privileged key in browser payloads; private/no-store protected responses; no raw provider/internal errors or token URLs in shared logs.                                                                                                             | Pending                         |
 
 Keep #126 open while any required capability or hosted check is unresolved. Record an interim
 deployment honestly as interim; the final demo URL must run the completed, reviewed application.
