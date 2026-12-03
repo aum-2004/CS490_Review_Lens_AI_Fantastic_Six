@@ -6,10 +6,24 @@ jest.mock("next/server", () => ({
   connection: jest.fn(async () => {}),
 }));
 
+jest.mock("@/services/qa/qa-history", () => ({
+  ...jest.requireActual("@/services/qa/qa-history"),
+  listQaHistory: jest.fn(async () => []),
+  readQaHistoryGeneration: jest.fn(async () => null),
+}));
+
 import { NextRequest } from "next/server";
 
+import { GET as getExportRoute } from "@/app/api/analysis-targets/[targetId]/export/route";
+import { GET as getCsvExportRoute } from "@/app/api/analysis-targets/[targetId]/reviews/export/route";
+import { GET as getReviewsRoute } from "@/app/api/analysis-targets/[targetId]/reviews/route";
+import { POST as askQuestionRoute } from "@/app/api/analysis-targets/[targetId]/questions/route";
 import { GET as getSummaryRoute } from "@/app/api/analysis-targets/[targetId]/review-summary/route";
 import { reconcileIngestion } from "@/services/ingestion/ingestion-lifecycle";
+import {
+  MAX_CONTEXT_EVIDENCE_BYTES,
+  buildReviewDatasetContext,
+} from "@/services/qa/review-context";
 
 import { getQaDataset, QA_MISSING_TARGET_ID, QA_USERS } from "../../../fixtures/qa/datasets";
 import {
@@ -90,6 +104,24 @@ async function getSummary(targetId: string) {
     { params: Promise.resolve({ targetId }) },
   );
   return { status: response.status, body: (await response.json()) as SummaryBody };
+}
+
+async function postQuestion(targetId: string) {
+  return askQuestionRoute(
+    new NextRequest(`http://reviewlens.test/api/analysis-targets/${targetId}/questions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "What do reviewers say about this business?" }),
+    }),
+    { params: Promise.resolve({ targetId }) },
+  );
+}
+
+async function getSavedReviews(targetId: string) {
+  return getReviewsRoute(
+    new NextRequest(`http://reviewlens.test/api/analysis-targets/${targetId}/reviews`),
+    { params: Promise.resolve({ targetId }) },
+  );
 }
 
 function onlyRequest(result: QaAskResult): QaModelRequest {
@@ -248,6 +280,160 @@ describe("S2-BR-003/004/006: skipped and rejected records are never counted as i
     expect(
       qa().supabase.tables.reviews.some((r) => r.analysis_target_id === emptyTarget.target.id),
     ).toBe(false);
+  });
+});
+
+describe("S1-023/S2-010: successful 50-review ingestion may exceed the complete Q&A evidence budget", () => {
+  it("persists all 50 valid reviews, fits a 30-review control, refuses Q&A at 413, and keeps browse/export data", async () => {
+    const targetId = emptyTarget.target.id;
+    const placeId = "ChIJSyntheticQABudget";
+    const records = Array.from({ length: 50 }, (_, index) => {
+      const label = `Synthetic review ${String(index + 1).padStart(2, "0")}: `;
+      return { text: label + "x".repeat(575 - label.length), rating: 5 };
+    });
+    expect(records.every((record) => record.text.length === 575)).toBe(true);
+
+    const attempt = bridge.addAttempt({
+      analysis_target_id: targetId,
+      owner_id: userA.id,
+      expected_place_id: placeId,
+      query_kind: "place_id",
+    });
+    const previousEnvironment = {
+      QA_ENABLED: process.env.QA_ENABLED,
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+      OPENAI_QA_MODEL: process.env.OPENAI_QA_MODEL,
+    };
+    process.env.QA_ENABLED = "true";
+    process.env.OPENAI_API_KEY = "synthetic-test-key-not-a-credential";
+    process.env.OPENAI_QA_MODEL = "synthetic-test-model";
+    const modelNetwork = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 500 }));
+
+    try {
+      const ingestion = await reconcileIngestion(bridge.client(), userA.id, targetId, {
+        writer: bridge.writer,
+        storageApproved: true,
+        recoveryUrl: () => "http://reviewlens.test/api/ingestion/recover",
+        extract: async () =>
+          ({
+            status: "completed",
+            placeId,
+            businessName: "Synthetic Review Budget Cafe",
+            identity: { placeId, businessName: "Synthetic Review Budget Cafe" },
+            reviews: records,
+            skippedCount: 0,
+          }) as never,
+      });
+
+      expect(ingestion).toMatchObject({ state: "succeeded", savedCount: 50, skippedCount: 0 });
+      expect(attempt.status).toBe("succeeded");
+      const persisted = qa().supabase.tables.reviews.filter(
+        (review) => review.analysis_target_id === targetId,
+      );
+      expect(persisted).toHaveLength(50);
+      expect(persisted.map((review) => review.review_text)).toEqual(
+        records.map((record) => record.text),
+      );
+      const expectedFullEvidence = JSON.stringify({
+        target: {
+          id: emptyTarget.target.id,
+          name: emptyTarget.target.name,
+          platform: emptyTarget.target.platform,
+          sourceUrl: emptyTarget.target.sourceUrl,
+        },
+        reviews: persisted.map((review) => ({
+          id: review.id,
+          analysisTargetId: review.analysis_target_id,
+          text: review.review_text,
+          rating: review.rating,
+          reviewDate: review.review_date,
+        })),
+      });
+      expect(Buffer.byteLength(expectedFullEvidence, "utf8")).toBeGreaterThan(
+        MAX_CONTEXT_EVIDENCE_BYTES,
+      );
+
+      // The 30-review control fits under the actual serialized UTF-8 evidence budget.
+      const originalReviews = [...qa().supabase.tables.reviews];
+      try {
+        qa().supabase.tables.reviews.splice(
+          0,
+          qa().supabase.tables.reviews.length,
+          ...originalReviews.filter((review) => review.analysis_target_id !== targetId),
+          ...persisted.slice(0, 30),
+        );
+        const controlContext = await buildReviewDatasetContext(targetId);
+        expect(controlContext.reviewCount).toBe(30);
+        expect(controlContext.evidenceBytes).toBeLessThanOrEqual(MAX_CONTEXT_EVIDENCE_BYTES);
+      } finally {
+        qa().supabase.tables.reviews.splice(
+          0,
+          qa().supabase.tables.reviews.length,
+          ...originalReviews,
+        );
+      }
+
+      const summary = await getSummary(targetId);
+      expect(summary.status).toBe(200);
+      expect(summary.body.data).toEqual({
+        targetId,
+        reviewCount: 50,
+        averageRating: 5,
+        ingestionStatus: "succeeded",
+        skippedCount: 0,
+      });
+
+      // The real context builder runs inside the real route and refuses the complete evidence
+      // before quota reservation or either OpenAI request (token count or generation).
+      const response = await postQuestion(targetId);
+      expect(response.status).toBe(413);
+      const questionBody = await response.json();
+      expect(questionBody).toMatchObject({
+        success: false,
+        error: { code: "REVIEW_CONTEXT_TOO_LARGE" },
+      });
+      expect(questionBody.data).toBeUndefined();
+      expect(modelNetwork).not.toHaveBeenCalled();
+
+      const savedReviewsResponse = await getSavedReviews(targetId);
+      expect(savedReviewsResponse.status).toBe(200);
+      const savedReviewsBody = (await savedReviewsResponse.json()) as {
+        success: boolean;
+        data: Array<{ text: string }>;
+      };
+      expect(savedReviewsBody.success).toBe(true);
+      expect(savedReviewsBody.data).toHaveLength(50);
+      expect(savedReviewsBody.data.map((review) => review.text)).toEqual(
+        records.map((record) => record.text),
+      );
+
+      const exportResponse = await getExportRoute(
+        new NextRequest(`http://reviewlens.test/api/analysis-targets/${targetId}/export`),
+        { params: Promise.resolve({ targetId }) },
+      );
+      expect(exportResponse.status).toBe(200);
+      const exportedMarkdown = await exportResponse.text();
+      expect(exportedMarkdown).toContain("50 reviews");
+
+      const csvExportResponse = await getCsvExportRoute(
+        new NextRequest(`http://reviewlens.test/api/analysis-targets/${targetId}/reviews/export`),
+        { params: Promise.resolve({ targetId }) },
+      );
+      expect(csvExportResponse.status).toBe(200);
+      const exportedCsv = await csvExportResponse.text();
+      for (const record of records) expect(exportedCsv).toContain(record.text);
+
+      expect(
+        qa().supabase.tables.reviews.filter((review) => review.analysis_target_id === targetId),
+      ).toEqual(persisted);
+    } finally {
+      for (const [key, value] of Object.entries(previousEnvironment)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });
 

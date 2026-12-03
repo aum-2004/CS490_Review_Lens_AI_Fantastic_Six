@@ -196,7 +196,10 @@ function QuestionForm({
       <h2 className="text-lg font-semibold">Ask ReviewLens</h2>
       <p className="rounded-lg bg-accent px-3 py-3 text-xs text-accent-foreground">
         Questions are answered only from this target&apos;s saved Google Maps reviews. That is the
-        current dataset: the deduplicated union of every review collected so far.
+        current dataset: the deduplicated union of every review collected so far. A successful
+        collection can still create a dataset larger than Q&amp;A supports; this depends on the
+        serialized evidence size, not only the review count. The reviews remain saved and available
+        for browsing and export.
       </p>
       <p id={questionHelpId} className="max-w-prose break-words text-sm text-muted-foreground">
         Active target: <span className="font-medium text-foreground">{targetName}</span> · Google
