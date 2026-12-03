@@ -9,7 +9,7 @@ import {
   WorkspaceIngestionStatus,
 } from "@/components/ingestion/WorkspaceIngestionState";
 import { WorkspaceIngestion } from "@/components/ingestion/WorkspaceIngestion";
-import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
+import { ResponseWorkspace } from "@/components/review-responses/ResponseWorkspace";
 import { ReviewExportButton } from "@/components/reviews/ReviewExportButton";
 import { ReviewSummaryCard } from "@/components/reviews/ReviewSummaryCard";
 import { WorkspaceReviewQuestions } from "@/components/reviews/WorkspaceReviewQuestions";
@@ -280,8 +280,10 @@ export async function ProtectedTargetWorkspace({
                 {reviews.length > 0 && (
                   <CurrentDatasetNote reviewCount={reviews.length} targetName={target.name} />
                 )}
-                <ReviewBrowser
+                <ResponseWorkspace
                   key={`${user.id}:${target.id}`}
+                  userId={user.id}
+                  targetId={target.id}
                   reviews={reviews.map(({ id, text, rating, reviewerName, reviewDate }) => ({
                     id,
                     text,

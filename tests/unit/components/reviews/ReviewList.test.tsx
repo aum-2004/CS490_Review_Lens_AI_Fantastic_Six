@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 
-import { ReviewList } from "@/components/reviews/ReviewList";
+import { ReviewList, type ReviewDisplay } from "@/components/reviews/ReviewList";
 import type { Review } from "@/services/reviews/review-service";
 
 const COMPLETE_DATASET_SIZE = 1_001;
@@ -69,5 +69,21 @@ describe("ReviewList (S3-015)", () => {
       "#ingestion",
     );
     expect(screen.queryByRole("list", { name: "Saved reviews" })).not.toBeInTheDocument();
+  });
+
+  test("optionally renders one response action for every review without changing default output", () => {
+    const renderResponseAction = jest.fn((review: ReviewDisplay) => (
+      <button type="button">Respond to {review.id}</button>
+    ));
+    const reviews = [reviewAt(1), reviewAt(2)];
+    const { rerender } = render(
+      <ReviewList reviews={reviews} renderResponseAction={renderResponseAction} />,
+    );
+    expect(renderResponseAction).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Respond to review-1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Respond to review-2" })).toBeInTheDocument();
+
+    rerender(<ReviewList reviews={reviews} />);
+    expect(screen.queryByRole("button", { name: /Respond to/ })).not.toBeInTheDocument();
   });
 });

@@ -190,7 +190,10 @@ test("restores partial results after reload and distinguishes failed ingestion w
         .getByText("Failed", { exact: true })
         .and(page.locator(':not([aria-labelledby="review-summary-title"] *)')),
     ).toHaveCount(2);
-    await expect(page.getByRole("main").getByRole("alert")).toContainText("usage limit");
+    // Response Manager can independently report an API outage; assert this panel's error.
+    await expect(
+      page.getByRole("region", { name: "Target ingestion" }).getByRole("alert"),
+    ).toContainText("usage limit");
     await expect(page.getByRole("list", { name: "Saved reviews" })).toContainText(
       "Saved review for A bookstore",
     );

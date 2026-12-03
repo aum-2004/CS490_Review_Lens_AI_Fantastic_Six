@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -28,7 +28,12 @@ function numericValue(value: string): number | null {
   return value === "" ? null : Number(value);
 }
 
-export function ReviewBrowser({ reviews }: { reviews: ReviewDisplay[] }) {
+type ReviewBrowserProps = {
+  reviews: ReviewDisplay[];
+  renderResponseAction?: (review: ReviewDisplay) => ReactNode;
+};
+
+export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserProps) {
   const [applied, setApplied] = useState<ReviewFilters>(EMPTY_REVIEW_FILTERS);
   const [draft, setDraft] = useState<ReviewFilters>(EMPTY_REVIEW_FILTERS);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -180,7 +185,7 @@ export function ReviewBrowser({ reviews }: { reviews: ReviewDisplay[] }) {
         )}
       </Card>
       {reviews.length === 0 ? (
-        <ReviewList reviews={reviews} />
+        <ReviewList reviews={reviews} renderResponseAction={renderResponseAction} />
       ) : matchingReviews.length === 0 ? (
         <Card role="status">
           <h2 className="font-semibold">No reviews match these filters.</h2>
@@ -189,7 +194,7 @@ export function ReviewBrowser({ reviews }: { reviews: ReviewDisplay[] }) {
           </p>
         </Card>
       ) : (
-        <ReviewList reviews={matchingReviews} />
+        <ReviewList reviews={matchingReviews} renderResponseAction={renderResponseAction} />
       )}
     </section>
   );

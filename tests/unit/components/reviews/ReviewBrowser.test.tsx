@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ReviewBrowser } from "@/components/reviews/ReviewBrowser";
+import type { ReviewDisplay } from "@/components/reviews/ReviewList";
 import type { Review } from "@/services/reviews/review-service";
 
 function makeReview(
@@ -121,5 +122,23 @@ describe("ReviewBrowser", () => {
         /First line\s+Second line/,
       ),
     ).toBeInTheDocument();
+  });
+
+  test("passes optional response actions only to the filtered full list", () => {
+    const renderResponseAction = jest.fn((review: ReviewDisplay) => (
+      <button type="button">Manage response for {review.id}</button>
+    ));
+    render(<ReviewBrowser reviews={targetAReviews} renderResponseAction={renderResponseAction} />);
+    expect(renderResponseAction).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByRole("button", { name: /Manage response for/ })).toHaveLength(3);
+
+    renderResponseAction.mockClear();
+    fireEvent.change(screen.getByLabelText("Minimum rating"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    expect(renderResponseAction.mock.calls.slice(-2).map(([review]) => review.id)).toEqual([
+      "a-high",
+      "a-undated",
+    ]);
+    expect(screen.getAllByRole("button", { name: /Manage response for/ })).toHaveLength(2);
   });
 });

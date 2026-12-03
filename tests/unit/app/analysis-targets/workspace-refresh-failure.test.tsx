@@ -1,6 +1,9 @@
 import { Activity } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ProtectedTargetWorkspace } from "@/components/analysis-targets/ProtectedTargetWorkspace";
+
+// Response list loading is independent of the refresh transport fixtures under test.
+jest.mock("@/lib/api/review-responses", () => ({ loadReviewResponses: async () => [] }));
 import { requirePageUser } from "@/services/auth/access-control";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
