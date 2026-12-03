@@ -401,3 +401,87 @@ passed with 150 suites / 2,805 tests, 220/220 changed lines covered (100%), and 
 branch outcomes. Targeted credential/private-review scans found no sensitive values in either
 transcript.
 Nothing was staged, committed, pushed, or opened as a PR.
+
+## Latest reviewer feedback and follow-up
+
+### User prompt
+
+```text
+Address the latest reviewer feedback for S3-G-006, PR #166, current head 6859204.
+
+The PR description closing-keyword blocker has already been corrected on GitHub.
+
+Fix the following two code findings:
+
+1. response-filters.ts:57
+Unknown response statuses are currently counted as manuallyPosted while the filter excludes them.
+
+Use one shared response index for filtering and statistics. Explicitly validate draft, ready_to_post and manually_posted. Skip unknown statuses defensively and ensure filtering and statistics classify affected reviews consistently.
+
+Preserve O(n+m) complexity, first-valid-response-wins behavior, orphan handling, stable review order, nonmutation and complete-dataset statistics.
+
+Add regression tests for unknown statuses, including duplicate rows containing invalid statuses. Verify that every current review contributes to exactly one statistics category.
+
+2. ResponseStatusControl.tsx:63
+Review the per-row role="status" pending announcement. Avoid redundant live-region announcements while retaining accessible pending feedback, disabled controls, the immediate duplicate-action guard and server-confirmed status behavior.
+
+Update the corresponding accessibility tests.
+
+Constraints:
+
+- Preserve all agreed exports and component props.
+- Do not modify Melissa's controller or any peer-owned files.
+- Do not change API behavior, database migrations or dependencies.
+- Preserve all existing functionality.
+- Update the AI transcript with the actual new session prompts and responses.
+Run focused Jest tests, full Jest coverage, format:check, check:migrations, lint, typecheck, coverage:changed and build.
+
+Report actual test counts, coverage, skipped checks, exact changed files and the complete diff.
+
+Do not commit, push or merge until I review and approve the changes.
+
+@ai-transcripts/2026-12-02_bansipatel_S3-G-006_chatgpt.md
+```
+
+The original final attachment reference was an absolute local path; it is represented above by its repository-relative path to comply with transcript path redaction.
+
+### Assistant messages during this follow-up
+
+> I’ll inspect the current branch and exact reviewer findings, then update only the owned filter helper, status-control accessibility behavior, their tests, and the Codex transcript. I’ll run the focused tests first, followed by the requested validation suite, and leave the work uncommitted for your review.
+
+> I confirmed the defect: filtering and statistics each build separate indexes, and statistics’ catch-all branch treats any unknown status as manually posted. I’ll centralize a status-validating index; invalid rows will be ignored so later valid duplicates can win, while a review with only invalid responses consistently behaves like no saved response. For pending feedback, I’ll keep the text accessible as a description of the disabled, `aria-busy` control and remove the per-row live announcement.
+
+> Both focused suites passed: 2 suites, 29 tests. I’m moving on to the requested repository-wide checks. The full Jest coverage run and `coverage:changed` both run the entire suite, so I’ll report their results separately.
+
+> `check:migrations` passed. The first `format:check` identified formatting in the two edited test files; I’m applying the repository’s Prettier formatting, then I’ll rerun the check with the rest of validation.
+
+> The formatting rerun, lint, typecheck, and migration check all passed. The focused tests passed before formatting; I’ll now run the full Jest coverage suite, then `coverage:changed` and the production build.
+
+> The full serial Jest coverage run is still executing without emitting results; no failure has been reported. I’ll let it finish so the reported totals come from the complete suite.
+
+> The coverage process remains active and quiet after roughly three minutes, similar to the previous instrumented full run. The targeted tests and fast static checks are already green; the whole-suite result is still pending.
+
+> The full Jest coverage run passed: 150 suites and 2,806 tests, with overall line coverage 96.97%. I’m running the changed-code coverage gate now, followed by the production build.
+
+The first `format:check` flagged the two edited test files. Prettier formatted those files, and the subsequent repository-wide format check passed. Two transcript `apply_patch` context attempts during this follow-up were no-ops; after rereading the current text, the update was applied with narrower context.
+
+### Validation results
+
+- Focused Jest: 2 suites passed; 29 tests passed.
+- Full `npm run test:coverage`: 150 suites passed; 2,806 tests passed. Overall line coverage: 96.97%.
+- `npm run coverage:changed`: passed; 150 suites and 2,806 tests passed. Changed-line coverage: 229/229 (100%); changed branch outcomes: 39/39.
+- `npm run format:check`: passed after formatting the two changed tests.
+- `npm run check:migrations`: passed; migration filenames and timestamp versions are valid and unique.
+- `npm run lint`: passed.
+- `npm run typecheck`: passed.
+- `npm run build`: passed on Next.js 16.4.6. Build output listed `.env.local` as an environment source; that file was not opened, and no environment values appeared in the output.
+- No database or Playwright checks were requested or run; this follow-up changes no database or authenticated integration behavior.
+- No dependencies changed. No files were staged, committed, pushed, or merged.
+
+### Final response
+
+Updated the response index so filtering and statistics skip unknown statuses consistently and use the first valid duplicate. Reviews with no valid response are classified as having no response. Removed the status control's live-region role; pending feedback remains in the control's accessible description while the wrapper is marked busy and the select stays disabled. Existing immediate duplicate-action and server-confirmed behavior remains.
+
+Focused Jest passed (2 suites / 29 tests). Full Jest coverage passed (150 suites / 2,806 tests; 96.97% overall lines). Changed-code coverage passed (229/229 changed lines, 39/39 branch outcomes). Format, migrations, lint, typecheck, and build passed. No database or Playwright checks were run. No dependencies changed.
+
+Changed files: `src/lib/review-responses/response-filters.ts`, `src/components/review-responses/ResponseStatusControl.tsx`, `tests/unit/lib/review-responses/response-filters.test.ts`, `tests/unit/components/review-responses/ResponseStatusControl.test.tsx`, and this transcript. No files were staged, committed, pushed, or merged.

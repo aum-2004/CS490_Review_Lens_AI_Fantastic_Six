@@ -77,12 +77,20 @@ describe("ResponseStatusControl", () => {
 
     rerender(<ResponseStatusControl status="draft" pending onChange={onChange} />);
     expect(select).toHaveValue("draft");
-    expect(screen.getByRole("status")).toHaveTextContent("Updating response status…");
+    const pendingMessage = screen.getByText("Updating response status…");
+    expect(pendingMessage).toBeInTheDocument();
+    expect(select).toHaveAccessibleDescription(/Updating response status/);
+    expect(select.parentElement).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(select).toBeDisabled();
 
     resolveMutation?.();
     rerender(<ResponseStatusControl status="draft" pending={false} onChange={onChange} />);
-    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByText("Updating response status…")).not.toBeInTheDocument(),
+    );
+    expect(select).toHaveAccessibleDescription(/user-reported and is not verified externally/i);
+    expect(select.parentElement).toHaveAttribute("aria-busy", "false");
     rerender(<ResponseStatusControl status="ready_to_post" pending={false} onChange={onChange} />);
     expect(select).toHaveValue("ready_to_post");
   });
