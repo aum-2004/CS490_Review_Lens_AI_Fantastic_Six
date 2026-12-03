@@ -19,6 +19,8 @@ export type ResponseStatusControlProps = {
 
 export function ResponseStatusControl({ status, pending, onChange }: ResponseStatusControlProps) {
   const controlId = useId();
+  const helpId = `${controlId}-help`;
+  const pendingId = `${controlId}-pending`;
   const mutationPending = useRef(false);
 
   async function changeStatus(nextStatus: ResponseStatus) {
@@ -36,7 +38,7 @@ export function ResponseStatusControl({ status, pending, onChange }: ResponseSta
   }
 
   return (
-    <div className="grid gap-1">
+    <div aria-busy={pending} className="grid gap-1">
       <label className="text-sm font-medium" htmlFor={controlId}>
         Response status
       </label>
@@ -44,7 +46,7 @@ export function ResponseStatusControl({ status, pending, onChange }: ResponseSta
         id={controlId}
         value={status}
         disabled={pending}
-        aria-describedby={`${controlId}-help`}
+        aria-describedby={pending ? `${helpId} ${pendingId}` : helpId}
         onChange={(event) => void changeStatus(event.target.value as ResponseStatus)}
         className="flex h-10 w-full min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
       >
@@ -55,17 +57,13 @@ export function ResponseStatusControl({ status, pending, onChange }: ResponseSta
         ))}
       </select>
       <span className="text-xs font-normal text-muted-foreground">
-        <span id={`${controlId}-help`}>
+        <span id={helpId}>
           Manually Posted is user-reported and is not verified externally. ReviewLens does not
           publish responses to Google.
         </span>
       </span>
       {pending && (
-        <span
-          role="status"
-          aria-atomic="true"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-        >
+        <span id={pendingId} className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner />
           Updating response status…
         </span>

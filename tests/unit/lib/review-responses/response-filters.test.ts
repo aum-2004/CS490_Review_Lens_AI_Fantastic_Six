@@ -25,6 +25,10 @@ function response(
   };
 }
 
+function responseWithUnknownStatus(reviewId: string, status: string, id: string): ReviewResponse {
+  return { ...response(reviewId, "draft", id), status: status as ResponseStatus };
+}
+
 describe("filterResponseReviews", () => {
   const reviews = [review("none"), review("draft"), review("ready"), review("posted")];
   const responses = [
@@ -74,6 +78,60 @@ describe("filterResponseReviews", () => {
     expect(
       filterResponseReviews(reviews, duplicateRows, "manually_posted").map(({ id }) => id),
     ).toEqual(["posted"]);
+  });
+
+  test("skips unknown statuses and uses the first valid duplicate consistently", () => {
+    const currentReviews = [
+      review("no-response"),
+      review("unknown-only"),
+      review("invalid-then-draft"),
+      review("draft-then-invalid"),
+      review("ready"),
+      review("posted"),
+    ];
+    const responseRows = [
+      responseWithUnknownStatus("unknown-only", "unknown_one", "unknown-only-first"),
+      responseWithUnknownStatus("unknown-only", "unknown_two", "unknown-only-second"),
+      responseWithUnknownStatus("invalid-then-draft", "unknown", "invalid-first"),
+      response("invalid-then-draft", "draft", "valid-after-invalid"),
+      response("draft-then-invalid", "draft", "valid-first"),
+      responseWithUnknownStatus("draft-then-invalid", "unknown", "invalid-after-valid"),
+      response("ready", "ready_to_post"),
+      response("posted", "manually_posted"),
+      responseWithUnknownStatus("orphan", "unknown", "orphan-unknown"),
+    ];
+
+    expect(filterResponseReviews(currentReviews, responseRows, "none").map(({ id }) => id)).toEqual(
+      ["no-response", "unknown-only"],
+    );
+    expect(
+      filterResponseReviews(currentReviews, responseRows, "draft").map(({ id }) => id),
+    ).toEqual(["invalid-then-draft", "draft-then-invalid"]);
+    expect(
+      filterResponseReviews(currentReviews, responseRows, "ready_to_post").map(({ id }) => id),
+    ).toEqual(["ready"]);
+    expect(
+      filterResponseReviews(currentReviews, responseRows, "manually_posted").map(({ id }) => id),
+    ).toEqual(["posted"]);
+
+    const counts = getResponseStatistics(currentReviews, responseRows);
+    expect(counts).toEqual({ total: 6, none: 2, draft: 2, readyToPost: 1, manuallyPosted: 1 });
+
+    const categories = (["none", "draft", "ready_to_post", "manually_posted"] as const).map(
+      (filter) => filterResponseReviews(currentReviews, responseRows, filter),
+    );
+    const classifiedReviews = categories.flat();
+    expect(classifiedReviews).toHaveLength(counts.total);
+    expect(new Set(classifiedReviews.map(({ id }) => id)).size).toBe(counts.total);
+    expect(categories.map(({ length }) => length)).toEqual([
+      counts.none,
+      counts.draft,
+      counts.readyToPost,
+      counts.manuallyPosted,
+    ]);
+    expect(counts.none + counts.draft + counts.readyToPost + counts.manuallyPosted).toBe(
+      counts.total,
+    );
   });
 
   test("keeps review order when several matching responses arrive in a different order", () => {

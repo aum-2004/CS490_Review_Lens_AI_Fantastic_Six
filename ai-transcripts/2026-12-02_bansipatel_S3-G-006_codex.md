@@ -1,16 +1,25 @@
 # AI session transcript: S3-G-006
 
-**Date:** 2026-12-02  
-**Author:** bansipatel  
-**Issue:** S3-G-006 (#157)  
-**Tool:** Codex  
-**Branch:** `feature/S3-G-006-response-status`  
+**Date:** 2026-12-02
+**Author:** bansipatel
+**Issue:** S3-G-006 (#157)
+**Tool:** Codex
+**Branch:** `feature/S3-G-006-response-status`
 **Base:** `14d84a04f1560cb52929dfdcf3c40b2a463244c6`
 
-This file preserves the user request, assistant messages, implementation decisions, and available
-validation results from this coding session. Secrets and private review data were not copied here.
-The `.env.local` file was not manually opened. Next.js reported it as an environment source during
-the requested build; no values were printed, and no external service was called.
+This file preserves the available user requests, assistant messages, implementation decisions, and
+validation results from this Codex session. It does not contain private review data. `.env.local`
+contents were not opened during this Codex work. The available Codex conversation records only a
+path reference to `.env.local`; no contents appear in that record. The supplied [ChatGPT session
+transcript](./2026-12-02_bansipatel_S3-G-006_chatgpt.md) was also reviewed: it contains no
+credentials, private review data, or sensitive environment values. It includes fictional review
+fixtures, explicitly redacted test-password placeholders, and `.env.local` references without
+environment values.
+
+The user reports that a separate ChatGPT conversation was used for implementation planning, source
+code review, test review, accessibility corrections, transcript review, and PR preparation. That
+conversation is preserved in the linked ChatGPT transcript; its content is not reproduced or
+reconstructed here.
 
 **Genuine approval citation:** the merged G-000 contract at
 [`docs/s3-feature-g-business-response-manager.md`](../docs/s3-feature-g-business-response-manager.md)
@@ -94,7 +103,7 @@ Retain the complete available AI session transcript using the repository naming 
 Review the final diff and report changed files, implementation behavior, actual test counts, coverage, failures, skipped checks and reasons, dependency status, remaining work, branch and SHA.
 Do not commit, stage, push, create a PR or merge anything until I inspect the diff and explicitly authorize it.
 
-@/Users/bansipatel/Projects/ReviewLens-Feature-G/.env.local
+@.env.local [repository-relative path reference; contents are not present in the available Codex record]
 ```
 
 ## Conversation record
@@ -205,9 +214,9 @@ Do not commit, stage, push, create a PR or merge anything until I inspect the di
 >
 > **Changed files**
 >
-> - Production: [response-filters.ts](/Users/bansipatel/Projects/ReviewLens-Feature-G/src/lib/review-responses/response-filters.ts), [ResponseStatusFilter.tsx](/Users/bansipatel/Projects/ReviewLens-Feature-G/src/components/review-responses/ResponseStatusFilter.tsx), [ResponseStatistics.tsx](/Users/bansipatel/Projects/ReviewLens-Feature-G/src/components/review-responses/ResponseStatistics.tsx), [ResponseStatusControl.tsx](/Users/bansipatel/Projects/ReviewLens-Feature-G/src/components/review-responses/ResponseStatusControl.tsx)
-> - Tests: [response-filters.test.ts](/Users/bansipatel/Projects/ReviewLens-Feature-G/tests/unit/lib/review-responses/response-filters.test.ts), [ResponseStatusFilter.test.tsx](/Users/bansipatel/Projects/ReviewLens-Feature-G/tests/unit/components/review-responses/ResponseStatusFilter.test.tsx), [ResponseStatistics.test.tsx](/Users/bansipatel/Projects/ReviewLens-Feature-G/tests/unit/components/review-responses/ResponseStatistics.test.tsx), [ResponseStatusControl.test.tsx](/Users/bansipatel/Projects/ReviewLens-Feature-G/tests/unit/components/review-responses/ResponseStatusControl.test.tsx)
-> - Transcript: [2026-12-02_bansipatel_S3-G-006_codex.md](/Users/bansipatel/Projects/ReviewLens-Feature-G/ai-transcripts/2026-12-02_bansipatel_S3-G-006_codex.md)
+> - Production: `src/lib/review-responses/response-filters.ts`, `src/components/review-responses/ResponseStatusFilter.tsx`, `src/components/review-responses/ResponseStatistics.tsx`, `src/components/review-responses/ResponseStatusControl.tsx`
+> - Tests: `tests/unit/lib/review-responses/response-filters.test.ts`, `tests/unit/components/review-responses/ResponseStatusFilter.test.tsx`, `tests/unit/components/review-responses/ResponseStatistics.test.tsx`, `tests/unit/components/review-responses/ResponseStatusControl.test.tsx`
+> - Transcript: `ai-transcripts/2026-12-02_bansipatel_S3-G-006_codex.md`
 >
 > **Validation**
 >
@@ -238,7 +247,7 @@ Rerun focused Jest tests, format:check, check:migrations, lint, typecheck, cover
 
 Report actual test counts, coverage, changed files and remaining limitations. Do not stage, commit, push or create a pull request.
 
-@/Users/bansipatel/Projects/ReviewLens-Feature-G/.env.local
+@.env.local [repository-relative path reference; contents are not present in the available Codex record]
 ```
 
 ### Second assistant turn: messages as sent
@@ -272,7 +281,7 @@ Report actual test counts, coverage, changed files and remaining limitations. Do
 While editing the deferred-promise test, an `apply_patch` attempt reported:
 
 ```text
-Script error: apply_patch verification failed: Failed to find expected lines in /Users/bansipatel/Projects/ReviewLens-Feature-G/tests/unit/components/review-responses/ResponseStatusControl.test.tsx
+Script error: apply_patch verification failed: Failed to find expected lines in tests/unit/components/review-responses/ResponseStatusControl.test.tsx
 ```
 
 The surrounding test lines were reread, and the intended change was reapplied at the current
@@ -318,16 +327,17 @@ after resolving the deferred promise, then rerenders with the server-confirmed s
 - `npm run build`: passed on Next.js 16.4.6 with Node v24.18.0.
 - Database and authenticated Playwright checks were not run; this change owns no database or
   authenticated integration behavior, and no isolated environment was configured for them.
-- No dependency or lockfile changes were made. No live credentials, paid APIs, external providers
-  or remote migrations were used.
+- No dependency or lockfile changes were made. No paid APIs, external providers, or remote
+  migrations were used. The retained ChatGPT transcript contains no credentials, private review
+  data, or sensitive environment values.
 - No files were staged or committed; no PR or merge was created.
 
 ## Transcript verification and citation follow-up
 
-The independent source review and its requested corrections were supplied within this same Codex
-session. The review prompt and response are retained above; there was no separate ChatGPT review
-session or share URL to add. The genuine approval link above is the repository-recorded Discord
-message, not an invented AI transcript link.
+The separate ChatGPT conversation is preserved in the [ChatGPT transcript](./2026-12-02_bansipatel_S3-G-006_chatgpt.md).
+The user reports that it covered implementation planning, source code review, test review,
+accessibility corrections, transcript review, and PR preparation. Its content has not been
+reconstructed here. The genuine approval link above is the repository-recorded Discord message.
 
 The final independent source review passed and required only adding source citations to the four
 owned production modules. Each now has the concise repository-relative citation
@@ -340,11 +350,12 @@ tests; changed production lines were 216/216 (100%) and changed branch outcomes 
 earlier figures above are retained as part of the actual session history, not presented as the
 final totals.
 
-Transcript credential/private-data verification: the transcript was checked for common API key,
-JWT, service-role, password, reviewer identity and customer-review markers. No matches were
-found. `.env.local` contents were not opened or copied. The transcript contains only fictional
-deterministic test fixture descriptions, no actual review content, and the genuine approval
-citation recorded above.
+Transcript privacy review: a targeted scan found no common API key, JWT, service-role, password,
+reviewer identity, or customer-review markers. The available Codex conversation shows `.env.local`
+path references but no file contents; the file was not opened for this review.
+The supplied [ChatGPT transcript](./2026-12-02_bansipatel_S3-G-006_chatgpt.md) was also reviewed
+and contains no credentials, private review data, or sensitive environment values. The test
+fixtures described here are fictional.
 
 ### Final user request, verbatim
 
@@ -380,9 +391,195 @@ citation recorded above.
 
 ### Final response
 
+The prior saved rendering of this response incorrectly said that no separate ChatGPT review
+conversation existed. Per the user's correction, that inaccurate claim has been removed. The user
+confirms a separate conversation was used; it is preserved in the [ChatGPT transcript](./2026-12-02_bansipatel_S3-G-006_chatgpt.md).
+
 Added repository-relative AI transcript citations to the four owned production files and retained
 this follow-up in the transcript. Formatting, lint, and typecheck passed. Full changed-code coverage
 passed with 150 suites / 2,805 tests, 220/220 changed lines covered (100%), and 36/36 changed
-branch outcomes. The targeted credential/private-review scan had no matches. No separate ChatGPT
-review session or share URL existed; the review prompt in this same session is preserved above.
+branch outcomes. Targeted credential/private-review scans found no sensitive values in either
+transcript.
 Nothing was staged, committed, pushed, or opened as a PR.
+
+## Latest reviewer feedback and follow-up
+
+### User prompt
+
+```text
+Address the latest reviewer feedback for S3-G-006, PR #166, current head 6859204.
+
+The PR description closing-keyword blocker has already been corrected on GitHub.
+
+Fix the following two code findings:
+
+1. response-filters.ts:57
+Unknown response statuses are currently counted as manuallyPosted while the filter excludes them.
+
+Use one shared response index for filtering and statistics. Explicitly validate draft, ready_to_post and manually_posted. Skip unknown statuses defensively and ensure filtering and statistics classify affected reviews consistently.
+
+Preserve O(n+m) complexity, first-valid-response-wins behavior, orphan handling, stable review order, nonmutation and complete-dataset statistics.
+
+Add regression tests for unknown statuses, including duplicate rows containing invalid statuses. Verify that every current review contributes to exactly one statistics category.
+
+2. ResponseStatusControl.tsx:63
+Review the per-row role="status" pending announcement. Avoid redundant live-region announcements while retaining accessible pending feedback, disabled controls, the immediate duplicate-action guard and server-confirmed status behavior.
+
+Update the corresponding accessibility tests.
+
+Constraints:
+
+- Preserve all agreed exports and component props.
+- Do not modify Melissa's controller or any peer-owned files.
+- Do not change API behavior, database migrations or dependencies.
+- Preserve all existing functionality.
+- Update the AI transcript with the actual new session prompts and responses.
+Run focused Jest tests, full Jest coverage, format:check, check:migrations, lint, typecheck, coverage:changed and build.
+
+Report actual test counts, coverage, skipped checks, exact changed files and the complete diff.
+
+Do not commit, push or merge until I review and approve the changes.
+
+@ai-transcripts/2026-12-02_bansipatel_S3-G-006_chatgpt.md
+```
+
+The original final attachment reference was an absolute local path; it is represented above by its repository-relative path to comply with transcript path redaction.
+
+### Assistant messages during this follow-up
+
+> I’ll inspect the current branch and exact reviewer findings, then update only the owned filter helper, status-control accessibility behavior, their tests, and the Codex transcript. I’ll run the focused tests first, followed by the requested validation suite, and leave the work uncommitted for your review.
+
+> I confirmed the defect: filtering and statistics each build separate indexes, and statistics’ catch-all branch treats any unknown status as manually posted. I’ll centralize a status-validating index; invalid rows will be ignored so later valid duplicates can win, while a review with only invalid responses consistently behaves like no saved response. For pending feedback, I’ll keep the text accessible as a description of the disabled, `aria-busy` control and remove the per-row live announcement.
+
+> Both focused suites passed: 2 suites, 29 tests. I’m moving on to the requested repository-wide checks. The full Jest coverage run and `coverage:changed` both run the entire suite, so I’ll report their results separately.
+
+> `check:migrations` passed. The first `format:check` identified formatting in the two edited test files; I’m applying the repository’s Prettier formatting, then I’ll rerun the check with the rest of validation.
+
+> The formatting rerun, lint, typecheck, and migration check all passed. The focused tests passed before formatting; I’ll now run the full Jest coverage suite, then `coverage:changed` and the production build.
+
+> The full serial Jest coverage run is still executing without emitting results; no failure has been reported. I’ll let it finish so the reported totals come from the complete suite.
+
+> The coverage process remains active and quiet after roughly three minutes, similar to the previous instrumented full run. The targeted tests and fast static checks are already green; the whole-suite result is still pending.
+
+> The full Jest coverage run passed: 150 suites and 2,806 tests, with overall line coverage 96.97%. I’m running the changed-code coverage gate now, followed by the production build.
+
+The first `format:check` flagged the two edited test files. Prettier formatted those files, and the subsequent repository-wide format check passed. Two transcript `apply_patch` context attempts during this follow-up were no-ops; after rereading the current text, the update was applied with narrower context.
+
+### Validation results
+
+- Focused Jest: 2 suites passed; 29 tests passed.
+- Full `npm run test:coverage`: 150 suites passed; 2,806 tests passed. Overall line coverage: 96.97%.
+- `npm run coverage:changed`: passed; 150 suites and 2,806 tests passed. Changed-line coverage: 229/229 (100%); changed branch outcomes: 39/39.
+- `npm run format:check`: passed after formatting the two changed tests.
+- `npm run check:migrations`: passed; migration filenames and timestamp versions are valid and unique.
+- `npm run lint`: passed.
+- `npm run typecheck`: passed.
+- `npm run build`: passed on Next.js 16.4.6. Build output listed `.env.local` as an environment source; that file was not opened, and no environment values appeared in the output.
+- No database or Playwright checks were requested or run; this follow-up changes no database or authenticated integration behavior.
+- No dependencies changed. No files were staged, committed, pushed, or merged.
+
+### Final response
+
+Updated the response index so filtering and statistics skip unknown statuses consistently and use the first valid duplicate. Reviews with no valid response are classified as having no response. Removed the status control's live-region role; pending feedback remains in the control's accessible description while the wrapper is marked busy and the select stays disabled. Existing immediate duplicate-action and server-confirmed behavior remains.
+
+Focused Jest passed (2 suites / 29 tests). Full Jest coverage passed (150 suites / 2,806 tests; 96.97% overall lines). Changed-code coverage passed (229/229 changed lines, 39/39 branch outcomes). Format, migrations, lint, typecheck, and build passed. No database or Playwright checks were run. No dependencies changed.
+
+Changed files: `src/lib/review-responses/response-filters.ts`, `src/components/review-responses/ResponseStatusControl.tsx`, `tests/unit/lib/review-responses/response-filters.test.ts`, `tests/unit/components/review-responses/ResponseStatusControl.test.tsx`, and this transcript. No files were staged, committed, pushed, or merged.
+
+## Merge conflict verification session
+
+**Date:** 2026-12-03
+
+### User request (verbatim)
+
+```text
+Finalize the merge conflict resolution for S3-G-006, PR #166.
+
+Current feature branch: feature/S3-G-006-response-status.
+
+Previous head: 037e957.
+Incoming main: 2d8d5e9.
+
+The merge is currently in progress and has not been committed. All five add/add conflicts were manually resolved using ChatGPT guidance and terminal commands, preserving the latest reviewed G-006 versions.
+
+The staged comparison against origin/main contains exactly six owned files:
+
+- ai-transcripts/2026-12-02_bansipatel_S3-G-006_chatgpt.md
+- ai-transcripts/2026-12-02_bansipatel_S3-G-006_codex.md
+- src/components/review-responses/ResponseStatusControl.tsx
+- src/lib/review-responses/response-filters.ts
+- tests/unit/components/review-responses/ResponseStatusControl.test.tsx
+- tests/unit/lib/review-responses/response-filters.test.ts
+
+Actual terminal validation results:
+
+- Full Jest: 159 suites, 3,113 tests passed.
+- Overall line coverage: 97.27%.
+- Overall changed-line coverage: 99.08% (2810/2836).
+- Changed branch outcomes: 832/874.
+- All four G-006 production files: 229/229 lines covered (100%).
+- Production build: passed.
+- Formatting: passed.
+- Migration validation: passed.
+- ESLint: passed.
+- TypeScript: passed.
+- Unresolved merge conflicts: zero.
+- Whitespace check against origin/main: passed.
+- No unstaged changes.
+The full coverage gate included incoming main changes because the merge has not yet been committed.
+
+React act warnings in QaHistory and ThemeToggle and authentication warnings in Q&A tests were observed, but all tests passed.
+
+Seven trailing whitespace warnings originated from Aryan's transcript already present on main. Do not modify his transcript.
+
+Local database and authenticated Playwright validation have not been verified. Do not claim they passed.
+
+Tasks:
+
+1. Verify the current merge state and staged differences against origin/main.
+2. Confirm all reviewer fixes are preserved and no peer-owned changes are overwritten.
+3. Record the actual Codex session in the Codex transcript. Clearly attribute the earlier conflict resolution and terminal validation to the user and ChatGPT. Do not fabricate or reconstruct missing ChatGPT messages.
+4. Verify the existing ChatGPT transcript and its link. If the latest original ChatGPT messages are unavailable, report that limitation rather than inventing a transcript.
+5. Run formatting checks on modified documentation.
+6. Stage only the transcript changes.
+7. Verify no unresolved conflicts, no unstaged changes, and exactly six differing files against origin/main.
+8. Report the final staged diff, validation results, and any outstanding requirements.
+Do not modify production code, tests, dependencies, migrations, or peer-owned files.
+
+Do not commit, push, abort the merge, reset, rebase, or force push until I review your final report.
+
+@/private/var/folders/24/q7sl6nx16sj7g75lb0vkg3_80000gn/T/vscode-agent-codex-sandbox-0fYnnz/pr158/docs/pr-158-description.md (lines 1-26)
+```
+
+### Assistant messages in this session
+
+> I’ll inspect the in-progress merge and staged diff against `origin/main`, then verify the transcripts before making any documentation-only update. I’ll stage only transcript changes and leave the merge uncommitted.
+
+> The merge state matches the reported two parent commits: `HEAD` is the prior feature head and `MERGE_HEAD` is incoming `origin/main`. There are no unmerged paths or unstaged changes. The initial three-dot staged-diff command was invalid; I’m correcting that check and will record that command error in the Codex transcript rather than omit it. The ChatGPT transcript file and share URL are present; opening the share URL shows the expected conversation title, but its content requests authentication (401), so I can’t independently verify the remote conversation contents here.
+
+### Terminal checks and observed results
+
+- `pwd` returned `/Users/bansipatel/Projects/ReviewLens-Feature-G`.
+- `git branch --show-current` returned `feature/S3-G-006-response-status`.
+- `git rev-parse HEAD` returned `037e9577157089efba029d40faab84b0cd630669`.
+- `git rev-parse origin/main` and `git rev-parse MERGE_HEAD` both returned `2d8d5e944bff5ed329f188dcbc4bf29b66042a76`.
+- `git diff --name-only --diff-filter=U` returned no paths. `git diff --name-only` returned no unstaged paths.
+- The first attempt, `git diff --cached origin/main...HEAD`, failed with Git's usage output because that revision syntax is not valid with `--cached`. The corrected `git diff --cached --name-status origin/main` listed exactly the six paths the user specified: the two S3-G-006 transcripts, `ResponseStatusControl.tsx`, `response-filters.ts`, and their two corresponding tests. The staged diff summary was six files, 7,257 insertions and 64 deletions; most additions are the supplied ChatGPT transcript.
+- `git diff --cached --check origin/main` passed.
+- `npx prettier --check` passed for both S3-G-006 transcript Markdown files.
+- The conflict resolution and full Jest/build/static validation figures above were supplied by the user as actual terminal results. They are recorded as user-provided results and were not rerun in this transcript-only follow-up. Local database and authenticated Playwright checks remain unverified.
+- The source review confirmed the unknown-status/first-valid-response handling and its regression test remain in place, and the pending-status feedback remains described accessibly without a per-row `role="status"`. No production or test files were edited in this session.
+
+### ChatGPT transcript and link verification
+
+The repository ChatGPT transcript exists at `ai-transcripts/2026-12-02_bansipatel_S3-G-006_chatgpt.md`, and the Codex transcript links to it using the relative path `./2026-12-02_bansipatel_S3-G-006_chatgpt.md`. Its source note identifies the shared conversation URL as `https://chatgpt.com/share/6b10a8e9-7938-83ea-a188-92fc676aae3f`. Opening that URL showed the page title “Manage Response Statuses,” but the page's conversation content returned unauthorized (401) requests in this environment. The local transcript's source note says it was extracted from the user-supplied PDF and attachments and that the PDF snapshot ended before the share-link and PDF-upload messages. The latest original remote ChatGPT messages therefore could not be verified here; none were invented or added.
+
+### Assistant final response
+
+The in-progress merge remains uncommitted on `feature/S3-G-006-response-status`. `HEAD` is `037e9577157089efba029d40faab84b0cd630669`; both `origin/main` and `MERGE_HEAD` are `2d8d5e944bff5ed329f188dcbc4bf29b66042a76`. No unresolved conflicts or unstaged paths remain.
+
+The staged comparison against `origin/main` contains exactly the two S3-G-006 transcripts, `ResponseStatusControl.tsx`, `response-filters.ts`, and their two corresponding tests. The reviewed fixes remain: unknown statuses are skipped, first-valid-response-wins is shared by filtering and statistics, and pending status feedback is accessible without a per-row status live region. No peer-owned paths differ from `origin/main` in the staged comparison. The Codex transcript records this session; only the transcript edit was staged during this session.
+
+Prettier passed on both transcript files, and `git diff --cached --check origin/main` passed. The user-provided full Jest, coverage, build, formatting, migration, ESLint, and TypeScript results are preserved as reported; they were not rerun for this documentation-only update. Local database and authenticated Playwright validation remain unverified. The ChatGPT transcript and its repository-relative link are present; the share page title matched, but its contents returned 401, so the latest remote ChatGPT messages could not be independently verified and were not reconstructed.
+
+No production code, tests, dependencies, migrations, or peer-owned files were modified. The merge was not committed, pushed, aborted, reset, rebased, or force-pushed.
