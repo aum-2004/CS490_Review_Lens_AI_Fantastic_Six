@@ -22,8 +22,8 @@ test("combined rating and date filters, Apply, Cancel, Clear all, and zero match
   const filters = page.getByRole("form", { name: "Review filters" });
   const count = page.getByText("1 matching review");
   await filters.getByLabel("Minimum rating").fill("4");
-  await filters.getByLabel("Start date").fill("2026-11-01");
-  await filters.getByLabel("End date").fill("2026-11-01");
+  await filters.getByLabel("Start date", { exact: true }).fill("2026-11-01");
+  await filters.getByLabel("End date", { exact: true }).fill("2026-11-01");
   await filters.getByRole("button", { name: "Apply filters" }).click();
   await expect(count).toBeVisible();
   await expect(page.getByRole("list", { name: "Review preview entries" })).toContainText(
@@ -33,9 +33,9 @@ test("combined rating and date filters, Apply, Cancel, Clear all, and zero match
     "Saved review for A bakery",
   );
 
-  await filters.getByLabel("End date").fill("2026-11-02");
+  await filters.getByLabel("End date", { exact: true }).fill("2026-11-02");
   await filters.getByRole("button", { name: "Cancel" }).click();
-  await expect(filters.getByLabel("End date")).toHaveValue("2026-11-01");
+  await expect(filters.getByLabel("End date", { exact: true })).toHaveValue("2026-11-01");
   await expect(page.getByRole("list", { name: "Saved reviews" })).toContainText(
     "Saved review for A bakery",
   );
