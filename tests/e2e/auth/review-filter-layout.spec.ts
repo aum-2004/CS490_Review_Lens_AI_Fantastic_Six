@@ -3,7 +3,6 @@ import { expect, test, webkit, type Page } from "@playwright/test";
 
 const bakery = "/analysis-targets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
 const viewportWidths = [320, 375, 390, 768, 1024, 1440];
-const screenshotWidths = [768, 1024, 1440];
 
 async function login(page: Page) {
   await page.goto(`/login?next=${encodeURIComponent(bakery)}`);
@@ -22,60 +21,36 @@ async function verifyDateFilterLayout(page: Page, browserName: string) {
   const screenshotRoot = process.env.DATE_FILTER_SCREENSHOT_DIR;
   const screenshotDir = screenshotRoot ? `${screenshotRoot}/${browserName}` : undefined;
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
-  const nativePickerSupport = new Map<string, boolean>();
-
-  for (const label of ["Start date", "End date"]) {
-    const input = filters.getByLabel(label, { exact: true });
-    const supported = await input.evaluate((element) => {
-      const dateInput = element as HTMLInputElement;
-      if (typeof dateInput.showPicker !== "function") {
-        dateInput.addEventListener("click", () => {
-          dateInput.setAttribute("data-picker-fallback-clicked", "true");
-        });
-        return false;
-      }
-
-      const showPicker = dateInput.showPicker.bind(dateInput);
-      dateInput.showPicker = () => {
-        showPicker();
-        dateInput.setAttribute("data-native-picker-opened", "true");
-      };
-      return true;
-    });
-    nativePickerSupport.set(label, supported);
-  }
 
   for (const width of viewportWidths) {
     await page.setViewportSize({ width, height: 900 });
     for (const label of ["Start date", "End date"]) {
       const input = filters.getByLabel(label, { exact: true });
       await input.fill("2026-11-01");
+      await expect(input).toHaveValue("2026-11-01");
       await input.blur();
+      await expect(input).toHaveValue("2026-11-01");
       await expect(input).toBeVisible();
       await expect(input).not.toBeFocused();
       await expect(input).toHaveAccessibleName(label);
-      const pickerButton = filters.getByRole("button", {
-        name: `Choose ${label.toLowerCase()}`,
-      });
-      await expect(pickerButton).toBeVisible();
+      await expect(input).toHaveAttribute("type", "date");
       const rect = await input.boundingBox();
       if (!rect) throw new Error(`${label} was not rendered at ${width}px.`);
-      const buttonRect = await pickerButton.boundingBox();
-      if (!buttonRect) throw new Error(`${label} calendar button was not rendered at ${width}px.`);
-      expect(buttonRect.x).toBeGreaterThan(rect.x + rect.width - 40);
 
-      await pickerButton.click();
-      await expect(input).toBeFocused();
-      if (nativePickerSupport.get(label)) {
-        await expect(input).toHaveAttribute("data-native-picker-opened", "true");
-      } else {
-        await expect(input).toHaveAttribute("data-picker-fallback-clicked", "true");
+      if (screenshotDir) {
+        await input.screenshot({
+          path: `${screenshotDir}/${label.toLowerCase().replaceAll(" ", "-")}-unfocused-${width}.png`,
+        });
       }
-      await page.keyboard.press("Escape");
-      await input.fill("2026-11-01");
-      await expect(input).toHaveValue("2026-11-01");
       await input.focus();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("2026-11-01");
       await expect(input).toHaveClass(/focus-visible:ring-2/);
+      if (screenshotDir) {
+        await input.screenshot({
+          path: `${screenshotDir}/${label.toLowerCase().replaceAll(" ", "-")}-focused-${width}.png`,
+        });
+      }
       await page.mouse.move(rect.x + rect.width - 8, rect.y + rect.height / 2);
       const overflow = await page.evaluate(
         () =>
@@ -85,18 +60,8 @@ async function verifyDateFilterLayout(page: Page, browserName: string) {
       expect(overflow, `horizontal overflow at ${width}px`).toBe(false);
       measurements.push({ width, label, controlWidth: rect.width });
 
-      if (screenshotDir && screenshotWidths.includes(width)) {
-        const dateField = input.locator("xpath=..");
-        await input.blur();
-        await expect(input).not.toBeFocused();
-        await dateField.screenshot({
-          path: `${screenshotDir}/${label.toLowerCase().replaceAll(" ", "-")}-unfocused-${width}.png`,
-        });
-        await input.focus();
-        await dateField.screenshot({
-          path: `${screenshotDir}/${label.toLowerCase().replaceAll(" ", "-")}-focused-${width}.png`,
-        });
-      }
+      await input.blur();
+      await expect(input).not.toBeFocused();
     }
   }
 
@@ -133,6 +98,14 @@ test("date filter years fit at narrow widths with visible focus in Chromium and 
     const webkitPage = await context.newPage();
     await webkitPage.goto(bakery);
     await expect(webkitPage).toHaveURL(bakery);
+    await webkitPage.waitForLoadState("networkidle");
+    const themeToggle = webkitPage.getByRole("button", { name: "Dark mode", exact: true });
+    const initialTheme = await themeToggle.getAttribute("aria-pressed");
+    if (initialTheme === null) throw new Error("Theme toggle did not expose its pressed state.");
+    await themeToggle.click();
+    await expect(themeToggle).not.toHaveAttribute("aria-pressed", initialTheme);
+    await themeToggle.click();
+    await expect(themeToggle).toHaveAttribute("aria-pressed", initialTheme);
     await verifyDateFilterLayout(webkitPage, "webkit");
     await context.close();
   } finally {

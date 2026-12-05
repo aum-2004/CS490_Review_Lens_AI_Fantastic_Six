@@ -445,3 +445,117 @@ In `tests/e2e/auth/review-filter-layout.spec.ts`, removed the assertion that the
 - Artifact counts remain 12 before screenshots and 24 after screenshots. No `.DS_Store` remains under `artifacts/`.
 - The production change remains the container-query review filter layout and calendar icon alignment in `src/components/reviews/ReviewBrowser.tsx`. The only later code-file edit was the E2E assertion adjustment above.
 - `git diff --check` and a fresh Git status could not be run because `/usr/bin/git` is the Xcode command-line-tools shim and this environment has no active Xcode/Command Line Tools installation. A shell attempt returned `xcode-select: No developer tools were found`. The formatting check passed, and no Git staging or history-changing command was run. No files were staged, committed, pushed, merged or deployed.
+
+## PR #168 review follow-up: native date controls (2026-12-04)
+
+### User
+
+```text
+Address Shawn's requested changes on PR #168 at commit 7693cf9.
+
+Shawn requested that the PR remain focused on the responsive date-filter layout.
+
+1. Remove both custom CalendarDays buttons.
+2. Remove the openDatePicker helper, showPicker calls, input references and unused imports.
+3. Remove the CSS that hides the native calendar indicators and the extra padding added for the custom buttons.
+4. Restore the original native date inputs and browser-native picker behavior.
+5. Preserve the container-responsive layout that fixes the clipped year.
+6. Ensure all four year digits are visible in both date fields at 320, 375, 390, 768, 1024 and 1440px.
+7. Verify focused and unfocused states in Chromium and WebKit.
+8. Remove custom-picker-specific regression assertions. Keep layout, accessibility, overflow and date-filter functionality checks.
+9. Preserve regression coverage for applying and clearing date filters.
+10. Remove unnecessary changes to existing tests that were introduced solely because of the custom calendar buttons.
+11. Regenerate the after screenshots at all six viewport widths in both browsers, including focused and unfocused states. Preserve the original before screenshots and remove obsolete after screenshots.
+12. Update the AI transcript with Shawn's review feedback, the simplified implementation and actual validation results.
+
+Run all required checks:
+
+- npm run format:check
+- npm run check:migrations
+- npm run lint
+- npm run typecheck
+- npm test
+- npm run coverage:changed
+- npm run build
+- npm run test:e2e:auth
+
+Use local fixtures only. Do not change dependencies, migrations, Q&A, Feature G or unrelated components.
+
+Keep the implementation as small as possible. Do not introduce any replacement calendar controls.
+
+Do not stage, commit, push, merge or deploy anything. Report the final diff and actual validation results.
+```
+
+### Assistant findings and implementation
+
+The date-filter card already uses a container-responsive one/two-column grid; it remains unchanged. In `ReviewBrowser.tsx`, removed both custom `CalendarDays` buttons, the `openDatePicker` helper and `showPicker` fallback, both date input refs, the unused icon import, the wrapper elements, the native-indicator hiding selector and the extra right padding. The labeled controls are once again the ordinary shared `Input` components with `type="date"`, so Chromium and WebKit own the native date indicator and picker behavior.
+
+Removed custom-picker interaction assertions from the layout E2E spec. It now checks native date input type and accessible labels, focus and blur, minimum rendered width, and horizontal overflow at all six widths; screenshots capture each date field in both states at each width. The initial 168px width assertion failed at 768px because the responsive native field measured 160.8125px. A captured 768px image showed the full `2026` year; the assertion was corrected to the existing 152px floor. The focused regression then passed in both Chromium and WebKit. The four date-label locators in the existing review-filter spec no longer use `{ exact: true }`; this change was only needed when the custom “Choose … date” buttons introduced overlapping accessible names. Existing Apply, Cancel, Clear all, zero-match, target-switch and export assertions remain. `tests/unit/components/reviews/ReviewSummaryCard.test.tsx` was inspected and left untouched as unrelated.
+
+Regenerated 48 after PNGs under `artifacts/date-filter-year/after/`: two fields × focused/unfocused × six viewport widths × Chromium/WebKit. Preserved all 12 original before PNGs. The 320px focused/unfocused screenshots were visually checked in both engines; all four year digits are visible in each date field. The full responsive browser regression passed at 320, 375, 390, 768, 1024 and 1440px. The test also verifies accessible labels and document/body overflow. Browser picker popup chrome is native UI outside the page screenshot; the implementation uses unmodified `type="date"` controls and does not claim to inspect popup chrome.
+
+### Assistant tool result: required validation
+
+- `npm run format:check`: passed on the final edits.
+- `npm run check:migrations`: passed; migration filenames and timestamp versions are valid and unique.
+- `npm run lint`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: 159 suites and 3,114 tests passed.
+- `npm run coverage:changed`: passed; `ReviewBrowser.tsx` changed lines 23/23 covered (100%); aggregate changed-line coverage 100% (23/23); branch outcomes 0/0 (informational; no changed branch outcomes).
+- `npm run build`: passed.
+- Focused layout E2E: 1 test passed in Chromium and WebKit at all six viewport widths, including focused/unfocused screenshots.
+- Focused review-filter E2E: 3 tests passed, including Apply and Clear all.
+- Final `npm run test:e2e:auth`: 67 passed, 1 failed of 68. The responsive date layout and all three date-filter tests passed. The sole failure is the unrelated Q&A test `review-questions.spec.ts:64`: its `getByRole("status")` resolves both the processing status and “Loading Q&A history” status. No Q&A files were changed. This same strict-mode locator failure is documented above as a pre-existing baseline issue.
+- `git diff --check`: passed. The Git status showed only the date-filter component, its layout and filter E2E specs, and the regenerated after screenshots as changed. The original before screenshots were unchanged. `ReviewSummaryCard.test.tsx` has no diff. No dependency, migration, Q&A, Feature G or unrelated component was changed.
+
+Nothing was staged, committed, pushed, merged or deployed.
+
+## PR #168 follow-up: WebKit value assertions and opt-in screenshots (2026-12-04)
+
+### User
+
+```text
+Make two small improvements to tests/e2e/auth/review-filter-layout.spec.ts:
+
+1. Assert that each date input contains "2026-11-01" after filling and blurring, and again after focusing. Investigate any WebKit value mismatch instead of removing the assertion.
+2. Make screenshot generation opt-in using DATE_FILTER_SCREENSHOT_DIR, as in the earlier implementation. Normal test runs must not overwrite committed screenshots.
+Regenerate the 48 after screenshots with screenshot capture explicitly enabled. Preserve the 12 original before screenshots.
+Run formatting, lint, typecheck, the focused layout regression, the existing date-filter tests and the full authenticated Playwright suite.
+Update the AI transcript with actual results. Do not change production code unless a genuine defect is discovered. Do not stage, commit or push.
+```
+
+### Assistant implementation
+
+In `tests/e2e/auth/review-filter-layout.spec.ts`, retained and added value assertions immediately after `fill()`, after `blur()`, and after refocusing each date field. Screenshot generation now runs only when `DATE_FILTER_SCREENSHOT_DIR` is set, writing the per-browser captures under that requested root. Normal authenticated test runs omit this variable and therefore do not call screenshot capture or overwrite the committed images.
+
+The WebKit-only empty value was traced to page readiness rather than a native date-input defect. Direct navigation with stored authentication sometimes let Playwright fill before React attached its controlled-input handler; WebKit then reset the field to the server-rendered empty value. The test waits for network activity to settle and confirms the client-side handler is active with a reversible theme toggle before it starts the date checks. The initial `fill()` value is asserted too, so the mismatch cannot be hidden by removing the requested checks. Production code was not changed.
+
+Regenerated the 48 after screenshots with `DATE_FILTER_SCREENSHOT_DIR=artifacts/date-filter-year/after` explicitly set: both fields, focused and unfocused, six widths, Chromium and WebKit. Verified 48 PNGs in the after folder and all 12 original PNGs remain in the before folder. A subsequent focused run and the full authenticated suite omitted the environment variable; screenshot capture remained disabled.
+
+### Assistant tool result: validation
+
+- `npm run format:check`: passed.
+- `npm run lint`: passed.
+- `npm run typecheck`: passed.
+- Focused responsive layout regression with screenshot capture enabled: 1 passed in Chromium and WebKit at 320, 375, 390, 768, 1024 and 1440px, including both date-field focus states.
+- Existing authenticated date-filter tests: 3 passed, covering apply, cancel, clear, zero matches, switching targets and exports. These also passed in the final full authenticated run.
+- Full `npm run test:e2e:auth`: 66 passed, 2 failed out of 68. The layout test and all three date-filter tests passed. The unrelated failures were `review-questions.spec.ts:64`, where an unscoped `role="status"` locator matched both question processing and Q&A history loading, and `workspace-navigation.spec.ts:14`, where login remained at a query-bearing login URL and logged `SyntaxError: Invalid or unexpected token`. No Q&A, workspace-navigation, production or unrelated component files were edited in this follow-up.
+
+No files were staged, committed, pushed, merged or deployed.
+
+## PR #168 final pre-commit validation (2026-12-04)
+
+### Assistant review and test cleanup
+
+Reviewed the final layout regression setup. Removed the generic `networkidle` wait from the shared Chromium login helper because it was left over from an earlier WebKit login attempt and was not needed. Kept WebKit's page-load wait and reversible theme-toggle interaction: an earlier WebKit run showed the controlled date input resetting to empty when filled before React became interactive. The toggle confirms a real client handler has attached before the date values are tested; its original state is restored before layout screenshots/checks.
+
+### Assistant tool result: base comparison and final validation
+
+- On a clean detached checkout of unchanged base `f9b2c7f`, `npm run test:e2e:auth -- tests/e2e/auth/workspace-navigation.spec.ts` passed all 3 tests, including the login/redirect test. The reported `workspace-navigation.spec.ts:14` failure did not reproduce on base and is not confirmed as a pre-existing base failure.
+- Focused `review-filter-layout.spec.ts` on the final implementation: 1 passed across Chromium and WebKit at all six viewport widths. The last run omitted `DATE_FILTER_SCREENSHOT_DIR`, so normal execution did not capture screenshots.
+- Final `npm run test:e2e:auth`: 68 passed, 0 failed (3.1 minutes). The date layout and workspace navigation specs passed.
+- Earlier full-suite runs had transient failures in `review-questions.spec.ts:64` (two `role="status"` matches) and `workspace-navigation.spec.ts:14` (login remained at a query-bearing URL with a syntax error). Neither reproduced in the final full suite; the navigation test also passed on unchanged base. No changes were made to Q&A or workspace-navigation code/tests.
+- `artifacts/date-filter-year/after/` contains 48 PNGs; `artifacts/date-filter-year/before/` still contains all 12 original PNGs.
+- `npm run format:check`: passed. `git diff --check`: passed.
+
+No files were staged, committed or pushed.

@@ -1,8 +1,7 @@
 "use client";
 
 // AI-assisted: see ai-transcripts/2026-12-04_bansipatel_S3-020_codex.md.
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarDays } from "lucide-react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -30,22 +29,6 @@ function numericValue(value: string): number | null {
   return value === "" ? null : Number(value);
 }
 
-function openDatePicker(input: HTMLInputElement | null) {
-  if (!input) return;
-  input.focus();
-
-  if (typeof input.showPicker === "function") {
-    try {
-      input.showPicker();
-      return;
-    } catch {
-      // Fall through to the native input click for browsers that reject showPicker().
-    }
-  }
-
-  input.click();
-}
-
 type ReviewBrowserProps = {
   reviews: ReviewDisplay[];
   renderResponseAction?: (review: ReviewDisplay) => ReactNode;
@@ -55,8 +38,6 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
   const [applied, setApplied] = useState<ReviewFilters>(EMPTY_REVIEW_FILTERS);
   const [draft, setDraft] = useState<ReviewFilters>(EMPTY_REVIEW_FILTERS);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const startDateInput = useRef<HTMLInputElement>(null);
-  const endDateInput = useRef<HTMLInputElement>(null);
   const matchingReviews = useMemo(() => filterReviews(reviews, applied), [reviews, applied]);
   const active = hasActiveReviewFilters(applied);
 
@@ -138,55 +119,27 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
               <label className="text-sm font-medium" htmlFor="review-start-date">
                 Start date
               </label>
-              <div className="relative">
-                <Input
-                  ref={startDateInput}
-                  id="review-start-date"
-                  type="date"
-                  value={draft.startDate}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, startDate: event.target.value }))
-                  }
-                  className="pr-10 [&::-webkit-calendar-picker-indicator]:hidden"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-label="Choose start date"
-                  aria-controls="review-start-date"
-                  onClick={() => openDatePicker(startDateInput.current)}
-                  className="absolute right-1 top-1/2 size-8 min-h-0 -translate-y-1/2 p-0 text-muted-foreground"
-                >
-                  <CalendarDays aria-hidden="true" className="size-4" />
-                </Button>
-              </div>
+              <Input
+                id="review-start-date"
+                type="date"
+                value={draft.startDate}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, startDate: event.target.value }))
+                }
+              />
             </div>
             <div>
               <label className="text-sm font-medium" htmlFor="review-end-date">
                 End date
               </label>
-              <div className="relative">
-                <Input
-                  ref={endDateInput}
-                  id="review-end-date"
-                  type="date"
-                  value={draft.endDate}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, endDate: event.target.value }))
-                  }
-                  className="pr-10 [&::-webkit-calendar-picker-indicator]:hidden"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-label="Choose end date"
-                  aria-controls="review-end-date"
-                  onClick={() => openDatePicker(endDateInput.current)}
-                  className="absolute right-1 top-1/2 size-8 min-h-0 -translate-y-1/2 p-0 text-muted-foreground"
-                >
-                  <CalendarDays aria-hidden="true" className="size-4" />
-                </Button>
-              </div>
+              <Input
+                id="review-end-date"
+                type="date"
+                value={draft.endDate}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, endDate: event.target.value }))
+                }
+              />
             </div>
           </div>
           {validationError && (
