@@ -1,5 +1,6 @@
 "use client";
 
+// AI-assisted: see ai-transcripts/2026-12-04_bansipatel_S3-020_codex.md.
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -67,7 +68,7 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
 
   return (
     <section aria-label="Review browser" className="space-y-4">
-      <Card className="space-y-4">
+      <Card className="@container space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">Review Preview</h2>
           <p aria-live="polite" className="text-sm font-medium">
@@ -75,9 +76,11 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
           </p>
         </div>
         <form onSubmit={applyFilters} className="space-y-4" aria-label="Review filters">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>label]:grid-rows-[auto_1fr] [&>label]:content-end">
-            <label className="space-y-1 text-sm font-medium" htmlFor="review-min-rating">
-              Minimum rating
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 [&>div]:grid [&>div]:grid-rows-[auto_1fr] [&>div]:gap-1">
+            <div>
+              <label className="text-sm font-medium" htmlFor="review-min-rating">
+                Minimum rating
+              </label>
               <Input
                 id="review-min-rating"
                 type="number"
@@ -92,9 +95,11 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
                   }))
                 }
               />
-            </label>
-            <label className="space-y-1 text-sm font-medium" htmlFor="review-max-rating">
-              Maximum rating
+            </div>
+            <div>
+              <label className="text-sm font-medium" htmlFor="review-max-rating">
+                Maximum rating
+              </label>
               <Input
                 id="review-max-rating"
                 type="number"
@@ -109,9 +114,11 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
                   }))
                 }
               />
-            </label>
-            <label className="space-y-1 text-sm font-medium" htmlFor="review-start-date">
-              Start date
+            </div>
+            <div>
+              <label className="text-sm font-medium" htmlFor="review-start-date">
+                Start date
+              </label>
               <Input
                 id="review-start-date"
                 type="date"
@@ -120,9 +127,11 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
                   setDraft((current) => ({ ...current, startDate: event.target.value }))
                 }
               />
-            </label>
-            <label className="space-y-1 text-sm font-medium" htmlFor="review-end-date">
-              End date
+            </div>
+            <div>
+              <label className="text-sm font-medium" htmlFor="review-end-date">
+                End date
+              </label>
               <Input
                 id="review-end-date"
                 type="date"
@@ -131,7 +140,7 @@ export function ReviewBrowser({ reviews, renderResponseAction }: ReviewBrowserPr
                   setDraft((current) => ({ ...current, endDate: event.target.value }))
                 }
               />
-            </label>
+            </div>
           </div>
           {validationError && (
             <p role="alert" className="text-sm text-destructive">
